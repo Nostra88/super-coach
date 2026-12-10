@@ -136,6 +136,7 @@ function buildPrompt(apiData) {
     context = {},
     homeAbsences = {},
     awayAbsences = {},
+    absencesCovered = null,
     homeSubDepth = {},
     awaySubDepth = {},
     sportSpecific = {},
@@ -214,7 +215,11 @@ function buildPrompt(apiData) {
     // Absents reels fournis par la source (cles = noms de joueurs) : information, sans malus chiffre
     const named = Object.keys(abs).filter(k => !['goalkeeper', 'topScorer', 'captain'].includes(k)).map(k => `${k} (${abs[k]})`);
     if (named.length) lines.push(`absents signales : ${named.slice(0, 8).join(', ')} (info, sans malus chiffre)`);
-    return lines.length ? `${team} : ${lines.join(' | ')}` : `${team} : aucune absence signalee par la source`;
+    if (lines.length) return `${team} : ${lines.join(' | ')}`;
+    // Une liste vide ne prouve JAMAIS l'absence de blesses : l'IA ne doit pas l'affirmer.
+    return absencesCovered === false
+      ? `${team} : absences NON COUVERTES par la source (information inconnue : ne rien affirmer sur les blesses)`
+      : `${team} : aucune absence signalee par la source (ne pas en conclure qu'aucun joueur n'est blesse)`;
   };
 
   // Absences spécifiques
