@@ -2248,7 +2248,7 @@ body::after{
 .duel-btn{display:block;margin:0 auto 12px;padding:9px 18px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:800}
 .duel-row{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .duel-teams{font-weight:700;font-size:14px;margin-bottom:6px}.duel-line{font-size:13px}.duel-res{font-size:12px;font-weight:700;margin-top:2px}
-.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-ok{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:900;letter-spacing:1px}.duel-see{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #FF5C7C;border-radius:10px;background:transparent;color:#FF5C7C;font-weight:800}.duel-hint{font-size:11px;opacity:.6;margin-top:5px;text-align:center}.duel-pick.dbl{margin-top:6px;align-items:center}.duel-dl{font-size:9px;letter-spacing:1px;opacity:.55;width:56px;line-height:1.1}.duel-p.p2{padding:8px;font-size:14px}.duel-two{display:grid;gap:6px}.duel-blk{border-top:1px solid rgba(255,255,255,.08);padding-top:6px}.duel-lbl{font-size:10px;letter-spacing:2px;opacity:.6;text-align:center;font-weight:800}.duel-score.sm{font-size:34px}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
+.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-ok{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:900;letter-spacing:1px}.duel-see{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #FF5C7C;border-radius:10px;background:transparent;color:#FF5C7C;font-weight:800}.duel-hint{font-size:11px;opacity:.6;margin-top:5px;text-align:center}.card-home{display:block;width:100%;margin:-4px 0 12px;padding:11px;border:1px solid #FFC933;border-radius:14px;background:transparent;color:#FFC933;font-weight:900;letter-spacing:2px;font-size:12px}.card-nick{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #2a3a33;background:#0f1a22;color:#fff;font-size:15px;font-weight:700;margin-bottom:10px}.card-svg svg{width:100%;height:auto;display:block;border-radius:22px}.duel-pick.dbl{margin-top:6px;align-items:center}.duel-dl{font-size:9px;letter-spacing:1px;opacity:.55;width:56px;line-height:1.1}.duel-p.p2{padding:8px;font-size:14px}.duel-two{display:grid;gap:6px}.duel-blk{border-top:1px solid rgba(255,255,255,.08);padding-top:6px}.duel-lbl{font-size:10px;letter-spacing:2px;opacity:.6;text-align:center;font-weight:800}.duel-score.sm{font-size:34px}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
 </style>
 </head>
 <body>
@@ -2311,6 +2311,17 @@ body::after{
   </div>
 </div>
 
+<div class="overlay" id="cardModal">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr">
+      <div class="sheet-title" id="cardTitle">PLAYER CARD</div>
+      <button class="sheet-close" onclick="closeSheet('cardModal')"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+    </div>
+    <div class="sheet-body" id="cardBody"></div>
+  </div>
+</div>
+
 <!-- HEADER -->
 <div class="hdr">
   <div class="hdr-logo">
@@ -2350,6 +2361,7 @@ body::after{
 
   <div class="home-kicker" id="homeKicker">TODAY</div>
   <button type="button" class="duel-home" onclick="openDuel()"><svg width="22" height="22" viewBox="0 0 22 22"><polygon points="13,1 4,13 10,13 8,21 18,8 12,8" fill="#FFC933"/></svg><span>MAN VS MACHINE</span></button>
+  <button type="button" class="card-home" onclick="openCard()"><span id="cardHomeLbl">MY PLAYER CARD</span></button>
 
   <section class="sc-rail" id="liveRail">
     <div class="sc-rail-hdr">
@@ -6385,6 +6397,7 @@ function applyLang2(){
   var M={legTitle:'legTitle',legAboutH:'legAboutH',legAboutP:'legAboutP',legRespH:'legRespH',legRespP:'legRespP',legCFr:'legCFr',legCUk:'legCUk',legCEs:'legCEs',legDataH:'legDataH',legAiH:'legAiH',legAiP:'legAiP',legPrivH:'legPrivH',legPrivP:'legPrivP',legNotice:'legNotice',helpGame:'helpGameLbl',odds1:'optHome',oddsX:'optDraw',odds2:'optAway',oddsOutHint:'oddsOutcomeHint',shareCopied:'shareToast',pWins:'pWinsLbl',pLosses:'pLossesLbl',pBank:'pBankLbl',pAvatar:'pAvatarLbl',pSignOut:'pSignOutLbl'};
   Object.keys(M).forEach(function(k){ var e=document.getElementById(M[k]); if(e) e.textContent=lg2(k); });
   var fc=document.getElementById('footerCopy'); if(fc){ var FT={en:'AI Sports Analysis',fr:'Analyse sportive par IA',es:'Análisis deportivo con IA',pt:'Análise esportiva com IA',it:'Analisi sportiva con IA',de:'KI-Sportanalyse',ar:'تحليل رياضي بالذكاء الاصطناعي'}; fc.textContent='© 2026 SUPERCOACH · '+(FT[(typeof lang!=='undefined'?lang:'en')]||FT.en); }
+  var ch=document.getElementById('cardHomeLbl'); if(ch) ch.textContent=tx('cBtn'); var ct=document.getElementById('cardTitle'); if(ct) ct.textContent=tx('cBtn');
   var pl=document.getElementById('profilePlanDisplay'); if(pl && /^(FREE|GRATUIT|GRATIS|GRÁTIS|KOSTENLOS|مجاني)$/i.test(pl.textContent.trim())) pl.textContent=lg2('plFree');
 }
 var SCX={"pAbsNC": ["NOT COVERED by the source", "NON COUVERT par la source", "NO CUBIERTO por la fuente", "NÃO COBERTO pela fonte", "NON COPERTO dalla fonte", "NICHT ABGEDECKT von der Quelle", "غير مغطى من المصدر"], "pAbs0": ["None reported by the source", "Aucune signalée par la source", "Ninguna notificada por la fuente", "Nenhuma informada pela fonte", "Nessuna segnalata dalla fonte", "Keine von der Quelle gemeldet", "لا شيء معلن من المصدر"], "lTitle": ["SUPERCOACH LEDGER", "REGISTRE SUPERCOACH", "REGISTRO SUPERCOACH", "REGISTO SUPERCOACH", "REGISTRO SUPERCOACH", "SUPERCOACH-REGISTER", "سجل SUPERCOACH"], "lGraded": ["Matches graded", "Matchs notés", "Partidos calificados", "Jogos avaliados", "Partite valutate", "Bewertete Spiele", "مباريات مقيَّمة"], "lPend": ["Awaiting result", "En attente du résultat", "A la espera del resultado", "A aguardar resultado", "In attesa del risultato", "Ergebnis ausstehend", "بانتظار النتيجة"], "lBrier": ["Brier score (lower is better)", "Score de Brier (plus bas = mieux)", "Puntuación Brier (menor = mejor)", "Pontuação Brier (menor = melhor)", "Punteggio Brier (più basso = meglio)", "Brier-Score (niedriger = besser)", "درجة برير (الأقل أفضل)"], "lFav": ["Always picking the favourite", "Toujours le favori du marché", "Siempre el favorito del mercado", "Sempre o favorito do mercado", "Sempre il favorito del mercato", "Immer der Marktfavorit", "دائمًا المرشح الأول"], "pAna": ["ANALYSIS", "ANALYSE", "ANÁLISIS", "ANÁLISE", "ANALISI", "ANALYSE", "التحليل"], "pTab": ["STANDINGS", "CLASSEMENT", "CLASIFICACIÓN", "CLASSIFICAÇÃO", "CLASSIFICA", "TABELLE", "الترتيب"], "pForm": ["FORM (LAST 5)", "FORME (5 DERNIERS)", "FORMA (ÚLTIMOS 5)", "FORMA (ÚLTIMOS 5)", "FORMA (ULTIMI 5)", "FORM (LETZTE 5)", "الأداء (آخر 5)"], "pAbs": ["REPORTED ABSENCES", "ABSENCES SIGNALÉES", "BAJAS NOTIFICADAS", "AUSÊNCIAS INFORMADAS", "ASSENZE SEGNALATE", "GEMELDETE AUSFÄLLE", "الغيابات المعلنة"], "cTitle": ["PERCENTAGE RELIABILITY", "FIABILITÉ DES POURCENTAGES", "FIABILIDAD DE LOS PORCENTAJES", "FIABILIDADE DAS PERCENTAGENS", "AFFIDABILITÀ DELLE PERCENTUALI", "ZUVERLÄSSIGKEIT DER PROZENTWERTE", "موثوقية النسب"], "cAnn": ["stated", "annoncé", "anunciado", "anunciado", "dichiarato", "angegeben", "المعلن"], "cReal": ["actual", "réel", "real", "real", "reale", "tatsächlich", "الفعلي"], "cSmall": ["Sample too small to conclude (under 30 graded matches).", "Échantillon trop petit pour conclure (moins de 30 matchs notés).", "Muestra demasiado pequeña para concluir (menos de 30 partidos).", "Amostra pequena demais para concluir (menos de 30 jogos).", "Campione troppo piccolo (meno di 30 partite).", "Stichprobe zu klein (unter 30 Spiele).", "عينة صغيرة جدًا للحكم (أقل من 30 مباراة)."], "avgC": ["AVG CONFIDENCE", "CONFIANCE MOY.", "CONFIANZA MEDIA", "CONFIANÇA MÉDIA", "FIDUCIA MEDIA", "Ø VERTRAUEN", "متوسط الثقة"], "sPh": ["Search a team or competition…", "Rechercher une équipe ou une compétition…", "Buscar un equipo o competición…", "Pesquisar equipa ou competição…", "Cerca squadra o competizione…", "Team oder Wettbewerb suchen…", "ابحث عن فريق أو بطولة…"], "nIn": ["This match is not in today's list (football). Search it in the Today tab.", "Ce match n'est pas dans la liste du jour (football). Cherche-le dans l'onglet Today avec la barre de recherche.", "Este partido no está en la lista de hoy (fútbol). Búscalo en la pestaña Today.", "Este jogo não está na lista de hoje (futebol). Procura-o no separador Today.", "Questa partita non è nella lista di oggi (calcio). Cercala nella scheda Today.", "Dieses Spiel steht nicht in der heutigen Liste (Fußball). Suche es im Tab Today.", "هذه المباراة ليست في قائمة اليوم (كرة القدم). ابحث عنها في تبويب Today."], "pMkt": ["MARKET (NO MARGIN)", "MARCHÉ (SANS MARGE)", "MERCADO (SIN MARGEN)", "MERCADO (SEM MARGEM)", "MERCATO (SENZA MARGINE)", "MARKT (OHNE MARGE)", "السوق (بدون هامش)"], "pGap": ["GAP WITH THE MARKET", "ÉCART AVEC LE MARCHÉ", "DIFERENCIA CON EL MERCADO", "DIFERENÇA COM O MERCADO", "SCARTO DAL MERCATO", "ABWEICHUNG VOM MARKT", "الفرق عن السوق"], "pGapTxt": ["We say {a}%, the market {b}%. A big gap is a reason to double-check, not a betting signal.", "Nous disons {a} %, le marché {b} %. Un gros écart invite à revérifier, ce n'est pas un signal de pari.", "Decimos {a} %, el mercado {b} %. Una gran diferencia invita a revisar, no es una señal de apuesta.", "Dizemos {a} %, o mercado {b} %. Uma grande diferença pede verificação, não é um sinal de aposta.", "Noi diciamo {a} %, il mercato {b} %. Un grande scarto invita a ricontrollare, non è un segnale di scommessa.", "Wir sagen {a} %, der Markt {b} %. Eine große Abweichung ist ein Grund zur Nachprüfung, kein Wettsignal.", "نحن نقول {a}٪ والسوق {b}٪. الفرق الكبير سبب للتحقق مجددًا وليس إشارة للمراهنة."], "lMkt": ["Market Brier (same matches)", "Brier du marché (mêmes matchs)", "Brier del mercado (mismos partidos)", "Brier do mercado (mesmos jogos)", "Brier del mercato (stesse partite)", "Markt-Brier (gleiche Spiele)", "برير السوق (المباريات نفسها)"], "lMine": ["Our Brier (same matches)", "Notre Brier (mêmes matchs)", "Nuestro Brier (mismos partidos)", "O nosso Brier (mesmos jogos)", "Il nostro Brier (stesse partite)", "Unser Brier (gleiche Spiele)", "برير لدينا (المباريات نفسها)"], "lClv": ["Odds move toward our pick", "Les cotes bougent vers notre choix", "Las cuotas se mueven hacia nuestra elección", "As odds movem-se para a nossa escolha", "Le quote si muovono verso la nostra scelta", "Quoten bewegen sich zu unserer Wahl", "الأسعار تتحرك نحو اختيارنا"]};
@@ -6421,6 +6434,80 @@ Object.assign(SCX,{
 "dSgl":["SINGLE","SIMPLE","SIMPLE","SIMPLES","SEMPLICE","EINFACH","بسيط"],
 "dNoProb":["The machine's double chance isn't available for this match (analyzed before this update): not counted.","La double chance de la machine n'est pas disponible pour ce match (analysé avant cette mise à jour) : non compté.","La doble oportunidad de la máquina no está disponible para este partido (analizado antes de esta actualización): no cuenta.","A dupla chance da máquina não está disponível para este jogo (analisado antes desta atualização): não conta.","La doppia chance della macchina non è disponibile per questa partita (analizzata prima di questo aggiornamento): non conta.","Die doppelte Chance der Maschine ist für dieses Spiel nicht verfügbar (vor diesem Update analysiert): zählt nicht.","فرصة الآلة المزدوجة غير متاحة لهذه المباراة (حُللت قبل هذا التحديث): لا تُحتسب."]
 });
+Object.assign(SCX,{
+"cBtn":["MY PLAYER CARD","MA CARTE JOUEUR","MI CARTA DE JUGADOR","O MEU CARTÃO DE JOGADOR","LA MIA CARTA GIOCATORE","MEINE SPIELERKARTE","بطاقة لاعبي"],
+"cShare":["Share my card","Partager ma carte","Compartir mi carta","Partilhar o meu cartão","Condividi la mia carta","Karte teilen","شارك بطاقتي"],
+"cNick":["Your nickname","Ton pseudo","Tu apodo","O teu apelido","Il tuo nickname","Dein Spitzname","لقبك"],
+"cPlayer":["PLAYER","JOUEUR","JUGADOR","JOGADOR","GIOCATORE","SPIELER","لاعب"],
+"cR0":["Recruit","Recrue","Recluta","Recruta","Recluta","Rekrut","مجنّد"],
+"cR1":["Analyst","Analyste","Analista","Analista","Analista","Analyst","محلل"],
+"cR2":["Strategist","Stratège","Estratega","Estratega","Stratega","Stratege","استراتيجي"],
+"cR3":["Master","Maître","Maestro","Mestre","Maestro","Meister","أستاذ"],
+"cR4":["Legend","Légende","Leyenda","Lenda","Leggenda","Legende","أسطورة"],
+"cHit":["SUCCESS","RÉUSSITE","ACIERTOS","ACERTOS","SUCCESSO","TREFFER","النجاح"],
+"cStreak":["BEST STREAK","SÉRIE MAX","MEJOR RACHA","MELHOR SÉRIE","SERIE MAX","BESTE SERIE","أفضل سلسلة"],
+"cVs":["VS MACHINE","VS MACHINE","VS MÁQUINA","VS MÁQUINA","VS MACCHINA","VS MASCHINE","ضد الآلة"],
+"cSpec":["SPECIALTY","SPÉCIALITÉ","ESPECIALIDAD","ESPECIALIDADE","SPECIALITÀ","SPEZIALGEBIET","التخصص"],
+"cProg":["Level {l} · {p} points to {r}","Niveau {l} · plus que {p} points avant {r}","Nivel {l} · {p} puntos para {r}","Nível {l} · faltam {p} pontos para {r}","Livello {l} · mancano {p} punti a {r}","Level {l} · noch {p} Punkte bis {r}","المستوى {l} · بقي {p} نقطة قبل {r}"],
+"cMeas":["In measurement · {n}/30 settled duels","En cours de mesure · {n}/30 duels réglés","Midiendo · {n}/30 duelos resueltos","A medir · {n}/30 duelos resolvidos","In misurazione · {n}/30 duelli chiusi","Messung läuft · {n}/30 entschiedene Duelle","قيد القياس · {n}/30 مواجهة محسومة"],
+"cMax":["Top rank reached","Rang maximum atteint","Rango máximo alcanzado","Rank máximo atingido","Rango massimo raggiunto","Höchster Rang erreicht","بلغت أعلى رتبة"]
+});
+var CARD_RANKS=[0,150,400,900,1800];
+function playerStats(){
+  var ds=duelLoad().slice().sort(function(x,y){return new Date(x.ko||0)-new Date(y.ko||0);}),n=0,hit=0,H=0,M=0,run=0,best=0,leg={},pts=0;
+  ds.forEach(function(d){
+    var o=duelOutcome(d); if(!o.done) return;
+    n++; pts+=10; if(o.hOK&&d.pick.length===1) {}
+    if(o.res>0){H++;pts+=15;run++;if(run>best)best=run;} else if(o.res<0){M++;run=0;}
+    if(d.pick.length===1){ hit+=o.hOK?1:0; }
+    var c=d.comp||''; if(c&&d.pick.length===1){ leg[c]=leg[c]||{n:0,h:0}; leg[c].n++; if(o.hOK)leg[c].h++; }
+  });
+  var S=duelStats('S'),sing=S.n,spec=null,sb=-1;
+  Object.keys(leg).forEach(function(k){ if(leg[k].n>=5){ var r=leg[k].h/leg[k].n; if(r>sb){sb=r;spec=k;} } });
+  var ri=0; CARD_RANKS.forEach(function(v,i){ if(pts>=v) ri=i; });
+  return {n:n,sing:sing,hitPct:sing?Math.round(hit/sing*100):null,H:S.H,M:S.M,best:best,spec:spec,pts:pts,ri:ri,measured:sing>=30};
+}
+function cardSVG(){
+  var P=playerStats(),nick=(localStorage.getItem('sc_pseudo')||'').trim()||tx('cPlayer'),rk=tx('cR'+P.ri).toUpperCase();
+  var stars=P.measured?(P.ri>=3?3:P.ri>=2?2:1):1,st='';
+  for(var i=0;i<3;i++){var cx=160+i*30; st+='<polygon transform="translate('+cx+',236)" points="0,-10 3,-3 10,-3 4.5,2 6.5,9 0,5 -6.5,9 -4.5,2 -10,-3 -3,-3" fill="'+(i<stars?'#FFC933':'#2a3a33')+'"/>';}
+  var ray='';for(var r=0;r<12;r++){var a1=r*30*Math.PI/180,a2=(r*30+15)*Math.PI/180;ray+='<polygon points="190,150 '+(190+400*Math.cos(a1)).toFixed(1)+','+(150+400*Math.sin(a1)).toFixed(1)+' '+(190+400*Math.cos(a2)).toFixed(1)+','+(150+400*Math.sin(a2)).toFixed(1)+'" fill="#FFC933" opacity=".07"/>';}
+  var pct,cap;
+  if(P.measured){
+    var nxt=P.ri<4?CARD_RANKS[P.ri+1]:null,lo=CARD_RANKS[P.ri];
+    pct=nxt?Math.min(100,Math.round((P.pts-lo)/(nxt-lo)*100)):100;
+    cap=nxt?tx('cProg').replace('{l}',Math.floor(P.pts/50)+1).replace('{p}',nxt-P.pts).replace('{r}',tx('cR'+(P.ri+1)).toUpperCase()):tx('cMax');
+  } else { pct=Math.round(Math.min(P.sing,30)/30*100); cap=tx('cMeas').replace('{n}',P.sing); }
+  var v1=P.measured?P.hitPct+'%':'—',v2=P.measured?String(P.best):'—',v3=P.measured?P.H+' – '+P.M:'—',v4=P.measured&&P.spec?P.spec:'—';
+  function tile(x,y,c,l,v){return '<rect x="'+x+'" y="'+y+'" width="160" height="40" rx="8" fill="'+c+'" opacity=".22"/><rect x="'+x+'" y="'+y+'" width="4" height="40" rx="2" fill="'+c+'"/><text x="'+(x+14)+'" y="'+(y+15)+'" font-size="9" font-weight="800" letter-spacing="1.5" fill="#cfe">'+l+'</text><text x="'+(x+14)+'" y="'+(y+34)+'" font-size="'+(v.length>9?13:18)+'" font-weight="900" fill="#fff">'+esc(v)+'</text>';}
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 500" width="380" height="500" font-family="Arial,Helvetica,sans-serif">'+
+  '<defs><linearGradient id="gf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset=".5" stop-color="#E0A21A"/><stop offset="1" stop-color="#FFE27A"/></linearGradient><clipPath id="cp"><rect x="10" y="10" width="360" height="480" rx="16"/></clipPath></defs>'+
+  '<rect width="380" height="500" rx="22" fill="url(#gf)"/><rect x="10" y="10" width="360" height="480" rx="16" fill="#06241a"/><g clip-path="url(#cp)">'+ray+
+  '<polygon points="10,10 130,10 10,130" fill="#00c46a" opacity=".55"/><polygon points="370,10 250,10 370,130" fill="#d6284f" opacity=".6"/></g>'+
+  '<g transform="translate(190,140) scale(1.25)"><path d="M-44,-52 H44 V14 Q44,50 0,66 Q-44,50 -44,14 Z" fill="#0b3d2b" stroke="#FFC933" stroke-width="4"/><path d="M10,-40 L-20,6 H-2 L-11,42 L24,-8 H4 Z" fill="#FFC933"/></g>'+st+
+  '<polygon points="30,262 350,262 364,298 16,298" fill="#FFC933"/><text x="190" y="288" text-anchor="middle" font-size="24" font-weight="900" letter-spacing="4" fill="#1b1500">'+esc(rk)+'</text>'+
+  '<text x="190" y="326" text-anchor="middle" font-size="20" font-weight="900" letter-spacing="3" fill="#fff">'+esc(nick.toUpperCase())+'</text>'+
+  '<rect x="40" y="338" width="300" height="10" rx="5" fill="#12352a"/><rect x="40" y="338" width="'+(300*pct/100).toFixed(0)+'" height="10" rx="5" fill="#00FF88"/>'+
+  '<text x="190" y="368" text-anchor="middle" font-size="11" fill="#cfe">'+esc(cap)+'</text>'+
+  tile(30,384,'#00FF88',tx('cHit'),v1)+tile(190,384,'#FFC933',tx('cStreak'),v2)+tile(30,432,'#FF5C7C',tx('cVs'),v3)+tile(190,432,'#4DA3FF',tx('cSpec'),v4)+'</svg>';
+}
+function openCard(){
+  document.getElementById('cardBody').innerHTML='<input id="cardNick" class="card-nick" maxlength="14" placeholder="'+esc(tx('cNick'))+'" value="'+esc(localStorage.getItem('sc_pseudo')||'')+'" oninput="cardNickSet(this.value)"><div id="cardSvg" class="card-svg">'+cardSVG()+'</div><button class="duel-btn" onclick="cardShare()">'+tx('cShare')+'</button>';
+  openSheet('cardModal');
+}
+function cardNickSet(v){ try{localStorage.setItem('sc_pseudo',v.replace(/[<>]/g,'').slice(0,14));}catch(e){} document.getElementById('cardSvg').innerHTML=cardSVG(); }
+function cardShare(){
+  var img=new Image();
+  img.onload=function(){
+    var c=document.createElement('canvas');c.width=1140;c.height=1500;c.getContext('2d').drawImage(img,0,0,1140,1500);
+    c.toBlob(function(b){
+      var f=new File([b],'player-card.png',{type:'image/png'});
+      if(navigator.canShare&&navigator.canShare({files:[f]})) navigator.share({files:[f]}).catch(function(){});
+      else {var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='player-card.png';document.body.appendChild(a);a.click();a.remove();}
+    },'image/png');
+  };
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(cardSVG());
+}
 function duelLoad(){try{return JSON.parse(localStorage.getItem('sc_duel')||'[]');}catch(e){return [];}}
 function duelKey(h,a,ko){return (h+'|'+a+'|'+String(ko||'').slice(0,10)).toLowerCase();}
 function duelMachine(d){
