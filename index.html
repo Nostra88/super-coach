@@ -2248,7 +2248,7 @@ body::after{
 .duel-btn{display:block;margin:0 auto 12px;padding:9px 18px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:800}
 .duel-row{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .duel-teams{font-weight:700;font-size:14px;margin-bottom:6px}.duel-line{font-size:13px}.duel-res{font-size:12px;font-weight:700;margin-top:2px}
-.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
+.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-ok{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:900;letter-spacing:1px}.duel-see{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #FF5C7C;border-radius:10px;background:transparent;color:#FF5C7C;font-weight:800}.duel-hint{font-size:11px;opacity:.6;margin-top:5px;text-align:center}.duel-pick.dbl{margin-top:6px;align-items:center}.duel-dl{font-size:9px;letter-spacing:1px;opacity:.55;width:56px;line-height:1.1}.duel-p.p2{padding:8px;font-size:14px}.duel-two{display:grid;gap:6px}.duel-blk{border-top:1px solid rgba(255,255,255,.08);padding-top:6px}.duel-lbl{font-size:10px;letter-spacing:2px;opacity:.6;text-align:center;font-weight:800}.duel-score.sm{font-size:34px}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
 </style>
 </head>
 <body>
@@ -3644,6 +3644,7 @@ function analyzeFlux() {
     if (x.homeRank && x.awayRank) facts.push(tx('pTab') + ' #' + x.homeRank + ' – #' + x.awayRank);
     if (x.homeForm && x.awayForm) facts.push(t('gT3') + ' ' + x.homeForm + ' – ' + x.awayForm);
     return {
+      _probs:[h, dr, a],
       rank:1, sport:'Football', sport_id:'foot', home:m.home, away:m.away, competition:m.competition || '',
       match_date:md, match_time:mt, result:res, confidence:conf, units:units, date_confirmed:true,
       justification:(r.reasoning || '') + (facts.length ? ' · ' + facts.join(' · ') : ''),
@@ -6355,7 +6356,7 @@ function saveHistFlux(okM, p){
     if(c._fid && have[c._fid]) return;
     if(c._fid) have[c._fid]=1;
     var x=norm[i]||c;
-    fresh.push({home:x.home,away:x.away,result:x.result,confidence:x.confidence,units:x.units,value:x.value,sport_id:x.sport_id,verified:null,db_id:null,fixture_id:c._fid||null,kickoff:c._ko||null,model:c._model||null});
+    fresh.push({home:x.home,away:x.away,result:x.result,confidence:x.confidence,units:x.units,value:x.value,sport_id:x.sport_id,verified:null,db_id:null,fixture_id:c._fid||null,kickoff:c._ko||null,model:c._model||null,probs:c._probs||null});
   });
   if(!fresh.length) return;
   h.unshift({id:Date.now(),date:new Date().toLocaleString('en-US'),mode:'pre',matches:fresh});
@@ -6409,6 +6410,17 @@ Object.assign(SCX,{
 "dShare":["Share the duel","Partager le duel","Compartir el duelo","Partilhar o duelo","Condividi il duello","Duell teilen","شارك المواجهة"],
 "dRule":["No money, no stakes. Results come from the automatic ledger.","Pas d'argent, pas de mise. Les résultats viennent du registre automatique.","Sin dinero ni apuestas. Los resultados vienen del registro automático.","Sem dinheiro nem apostas. Os resultados vêm do registo automático.","Niente soldi né poste. I risultati arrivano dal registro automatico.","Kein Geld, kein Einsatz. Die Ergebnisse stammen aus dem automatischen Register.","بدون مال أو رهان. النتائج من السجل التلقائي."]
 });
+Object.assign(SCX,{
+"dCount":["{a}/{b} locked","{a}/{b} validés","{a}/{b} validados","{a}/{b} validados","{a}/{b} confermati","{a}/{b} bestätigt","{a}/{b} مؤكدة"],
+"dDone":["SETTLED DUELS","DUELS TERMINÉS","DUELOS TERMINADOS","DUELOS TERMINADOS","DUELLI CONCLUSI","ABGESCHLOSSENE DUELLE","مواجهات منتهية"],
+"dValid":["LOCK MY PICK","VALIDER MON CHOIX","VALIDAR MI ELECCIÓN","VALIDAR A MINHA ESCOLHA","CONFERMA LA SCELTA","TIPP BESTÄTIGEN","تأكيد اختياري"],
+"dSee":["See the machine's pick","Voir le choix de la machine","Ver la elección de la máquina","Ver a escolha da máquina","Vedi la scelta della macchina","Tipp der Maschine ansehen","شاهد اختيار الآلة"],
+"dTapAgain":["Tap again to cancel","Touche à nouveau pour annuler","Toca de nuevo para cancelar","Toca outra vez para cancelar","Tocca di nuovo per annullare","Erneut tippen zum Abbrechen","المس مجددًا للإلغاء"],
+"dNoFair":["Machine pick was seen before yours: not counted.","Le choix de la machine a été vu avant le tien : non compté.","La elección de la máquina se vio antes que la tuya: no cuenta.","A escolha da máquina foi vista antes da tua: não conta.","La scelta della macchina è stata vista prima della tua: non conta.","Der Maschinen-Tipp wurde vor deinem gesehen: zählt nicht.","ظهر اختيار الآلة قبل اختيارك: لا يُحتسب."],
+"dDbl":["DOUBLE CHANCE","DOUBLE CHANCE","DOBLE OPORTUNIDAD","DUPLA CHANCE","DOPPIA CHANCE","DOPPELTE CHANCE","فرصة مزدوجة"],
+"dSgl":["SINGLE","SIMPLE","SIMPLE","SIMPLES","SEMPLICE","EINFACH","بسيط"],
+"dNoProb":["The machine's double chance isn't available for this match (analyzed before this update): not counted.","La double chance de la machine n'est pas disponible pour ce match (analysé avant cette mise à jour) : non compté.","La doble oportunidad de la máquina no está disponible para este partido (analizado antes de esta actualización): no cuenta.","A dupla chance da máquina não está disponível para este jogo (analisado antes desta atualização): não conta.","La doppia chance della macchina non è disponibile per questa partita (analizzata prima di questo aggiornamento): non conta.","Die doppelte Chance der Maschine ist für dieses Spiel nicht verfügbar (vor diesem Update analysiert): zählt nicht.","فرصة الآلة المزدوجة غير متاحة لهذه المباراة (حُللت قبل هذا التحديث): لا تُحتسب."]
+});
 function duelLoad(){try{return JSON.parse(localStorage.getItem('sc_duel')||'[]');}catch(e){return [];}}
 function duelKey(h,a,ko){return (h+'|'+a+'|'+String(ko||'').slice(0,10)).toLowerCase();}
 function duelMachine(d){
@@ -6416,49 +6428,67 @@ function duelMachine(d){
   hist.forEach(function(e){(e.matches||[]).forEach(function(m){
     if(f||!m.home||m.home.toLowerCase()!==d.home.toLowerCase()||m.away.toLowerCase()!==d.away.toLowerCase())return;
     if(m.kickoff&&d.ko&&Math.abs(new Date(m.kickoff)-new Date(d.ko))>36*3600*1000)return;
-    f=m;});});
+    f=Object.assign({},m,{_eid:e.id});});});
   return f;
 }
-function duelOutcome(d){
-  var m=duelMachine(d); if(!m||m.verified===null||!m.score) return {m:m,done:false};
-  var p=m.score.split('-'),a=+p[0],b=+p[1],act=a>b?'1':a<b?'2':'X';
-  var hOK=(d.pick===act),mOK=!!m.verified;
-  return {m:m,done:true,hOK:hOK,mOK:mOK,res:(hOK&&!mOK)?1:(mOK&&!hOK)?-1:0,score:m.score};
+function duelMachinePick(m,dbl){
+  if(!dbl) return m.result==='WIN_HOME'?'1':m.result==='WIN_AWAY'?'2':'X';
+  if(!m.probs||m.probs.length!==3) return null;
+  var p=m.probs,lo=p.indexOf(Math.min(p[0],p[1],p[2]));
+  return lo===0?'X2':lo===1?'12':'1X';
 }
-function duelStats(){
+function duelOutcome(d){
+  if(!d.locked) return {m:null,done:false};
+  var m=duelMachine(d); if(!m) return {m:m,done:false};
+  var dbl=d.pick.length>1, mp=duelMachinePick(m,dbl);
+  if(dbl&&!mp) return {m:m,done:false,noprob:true};
+  if(m._eid&&d.lockedAt&&m._eid<Date.parse(d.lockedAt)) return {m:m,done:false,unfair:true,mp:mp};
+  if(m.verified===null||!m.score) return {m:m,done:false,mp:mp};
+  var q=m.score.split('-'),a=+q[0],b=+q[1],act=a>b?'1':a<b?'2':'X';
+  var hOK=d.pick.indexOf(act)>-1,mOK=mp.indexOf(act)>-1;
+  return {m:m,done:true,mp:mp,dbl:dbl,hOK:hOK,mOK:mOK,res:(hOK&&!mOK)?1:(mOK&&!hOK)?-1:0,score:m.score};
+}
+function duelStats(mode){
   var ds=duelLoad().slice().sort(function(x,y){return new Date(y.ko||0)-new Date(x.ko||0);}),H=0,M=0,n=0,streak=0,run=true,last=[];
-  ds.forEach(function(d){var o=duelOutcome(d); if(!o.done)return; n++;
+  ds.forEach(function(d){ if((d.pick.length>1)!==(mode==='D')) return; var o=duelOutcome(d); if(!o.done)return; n++;
     if(o.res>0)H++; else if(o.res<0)M++;
     if(last.length<7) last.push(o.res);
     if(run){ if(o.res>0)streak++; else if(o.res<0)run=false; }});
   return {H:H,M:M,n:n,streak:streak,last:last};
 }
-Object.assign(SCX,{
-"dCount":["{a}/{b} picked","{a}/{b} choisis","{a}/{b} elegidos","{a}/{b} escolhidos","{a}/{b} scelti","{a}/{b} getippt","{a}/{b} تم اختيارها"],
-"dChg":["You can change your pick until the machine reveals its own.","Tu peux changer ton choix tant que la machine n'a pas dévoilé le sien.","Puedes cambiar tu elección hasta que la máquina revele la suya.","Podes mudar a escolha até a máquina revelar a dela.","Puoi cambiare la scelta finché la macchina non rivela la sua.","Du kannst ändern, bis die Maschine ihren Tipp zeigt.","يمكنك تغيير اختيارك حتى تكشف الآلة اختيارها."],
-"dDone":["SETTLED DUELS","DUELS TERMINÉS","DUELOS TERMINADOS","DUELOS TERMINADOS","DUELLI CONCLUSI","ABGESCHLOSSENE DUELLE","مواجهات منتهية"]
-});
 function duelPick(k,p){
   var ds=duelLoad(),ex=null; ds.forEach(function(d){if(d.k===k)ex=d;});
-  if(ex){ if(duelMachine(ex)) return; ex.pick=p; ex.ts=new Date().toISOString(); }
-  else {
+  if(ex){
+    if(ex.locked) return;
+    if(ex.pick===p) ds=ds.filter(function(d){return d.k!==k;}); else ex.pick=p;
+  } else {
     var pool=(window.matchPool||[]).filter(function(m){return duelKey(m.home,m.away,m.dateUTC)===k;})[0]; if(!pool) return;
     if(pool.dateUTC&&new Date(pool.dateUTC)<=new Date()) return;
-    ds.unshift({k:k,home:pool.home,away:pool.away,ko:pool.dateUTC||null,pick:p,ts:new Date().toISOString(),comp:pool.competition||''});
+    ds.unshift({k:k,home:pool.home,away:pool.away,ko:pool.dateUTC||null,pick:p,comp:pool.competition||'',poolId:pool.id||null});
   }
   localStorage.setItem('sc_duel',JSON.stringify(ds.slice(0,200))); openDuel(true);
 }
+function duelLock(k){
+  var ds=duelLoad();
+  ds.forEach(function(d){ if(d.k===k&&!d.locked&&(!d.ko||new Date(d.ko)>new Date())){ d.locked=true; d.lockedAt=new Date().toISOString(); } });
+  localStorage.setItem('sc_duel',JSON.stringify(ds)); openDuel(true);
+}
+function duelReveal(k){
+  var d=duelLoad().filter(function(x){return x.k===k;})[0]; if(!d||!d.locked) return;
+  var pool=(window.matchPool||[]).filter(function(m){return duelKey(m.home,m.away,m.dateUTC)===k;})[0];
+  if(!pool||!pool.id) return;
+  closeSheet('duelModal'); window.selectedMatches=[pool.id]; analyzeFlux();
+}
 function openDuel(skipGrade){
   if(!skipGrade){ autoGrade(function(){ openDuel(true); }); return; }
-  var body=document.getElementById('duelBody'),sc=body.scrollTop,S=duelStats(),ds=duelLoad(),dm={};
+  var body=document.getElementById('duelBody'),sc=body.scrollTop,S=duelStats('S'),ds=duelLoad(),dm={};
   ds.forEach(function(d){dm[d.k]=d;});
-  var head;
-  if(S.n<30) head='<div class="duel-score"><div class="duel-n">—</div></div><div class="duel-meas">'+tx('dMeas').replace('{n}',S.n)+'</div>';
-  else {
-    var df=Math.abs(S.H-S.M),txt=S.H>S.M?tx('dLead').replace('{n}',df):S.H<S.M?tx('dBehind').replace('{n}',df):tx('dEven');
-    head='<div class="duel-score"><span style="color:#00FF88">'+S.H+'</span><span style="color:#FFC933"> — </span><span style="color:#FF5C7C">'+S.M+'</span></div><div class="duel-meas">'+txt+(S.streak>1?' · '+tx('dStreak').replace('{n}',S.streak):'')+'</div>'+
-      '<button class="duel-btn" onclick="duelShare()">'+tx('dShare')+'</button>';
+  function blk(St,lbl,share){
+    if(St.n<30) return '<div class="duel-blk"><div class="duel-lbl">'+lbl+'</div><div class="duel-score sm"><div class="duel-n">—</div></div><div class="duel-meas">'+tx('dMeas').replace('{n}',St.n)+'</div></div>';
+    var df=Math.abs(St.H-St.M),txt=St.H>St.M?tx('dLead').replace('{n}',df):St.H<St.M?tx('dBehind').replace('{n}',df):tx('dEven');
+    return '<div class="duel-blk"><div class="duel-lbl">'+lbl+'</div><div class="duel-score sm"><span style="color:#00FF88">'+St.H+'</span><span style="color:#FFC933"> — </span><span style="color:#FF5C7C">'+St.M+'</span></div><div class="duel-meas">'+txt+(St.streak>1?' · '+tx('dStreak').replace('{n}',St.streak):'')+'</div>'+(share?'<button class="duel-btn" onclick="duelShare()">'+tx('dShare')+'</button>':'')+'</div>';
   }
+  var SD=duelStats('D'),head='<div class="duel-two">'+blk(S,tx('dSgl'),true)+blk(SD,tx('dDbl'),false)+'</div>';
   var items=[],seen={},now=new Date();
   (window.matchPool||[]).filter(function(m){return m.sportId==='foot'&&m.dateUTC&&new Date(m.dateUTC)>now;}).slice(0,12).forEach(function(m){
     var k=duelKey(m.home,m.away,m.dateUTC); seen[k]=1; items.push({k:k,home:m.home,away:m.away,ko:m.dateUTC});});
@@ -6466,30 +6496,35 @@ function openDuel(skipGrade){
   ds.forEach(function(d){
     var o=duelOutcome(d);
     if(o.done){
-      var mp=o.m.result==='WIN_HOME'?'1':o.m.result==='WIN_AWAY'?'2':'X';
+      var mp=o.mp;
       done+='<div class="duel-row"><div class="duel-teams">'+esc(d.home)+' – '+esc(d.away)+'</div><div class="duel-line">'+tx('dYou')+' <b>'+d.pick+'</b> · '+tx('dMach')+' <b>'+mp+'</b> · '+esc(o.score)+'</div><div class="duel-res" style="color:'+(o.res>0?'#00FF88':o.res<0?'#FF5C7C':'#aab')+'">'+(o.res>0?tx('dWin'):o.res<0?tx('dLose'):tx('dTie'))+'</div></div>';
     } else if(!seen[d.k]){ seen[d.k]=1; items.push({k:d.k,home:d.home,away:d.away,ko:d.ko}); }
   });
   items.sort(function(x,y){return new Date(x.ko||0)-new Date(y.ko||0);});
-  items.forEach(function(it){ if(dm[it.k]) picked++; });
+  items.forEach(function(it){ if(dm[it.k]&&dm[it.k].locked) picked++; });
   var rows='';
   items.forEach(function(it){
-    var d=dm[it.k],m=d?duelMachine(d):null,btns='';
-    ['1','X','2'].forEach(function(p){
-      var on=d&&d.pick===p;
-      btns+='<button class="duel-p'+(on?' on':'')+'"'+(m?' disabled':'')+' onclick="duelPick(\''+it.k.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\',\''+p+'\')">'+(on?'✓ ':'')+p+'</button>';
+    var d=dm[it.k],lk=d&&d.locked,o=d?duelOutcome(d):{},m=lk?o.m:null,btns='',kq=it.k.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    var btns2='';
+    ['1','X','2','1X','12','X2'].forEach(function(p){
+      var on=d&&d.pick===p, cell='<button class="duel-p'+(p.length>1?' p2':'')+(on?' on':'')+'"'+(lk?' disabled':'')+' onclick="duelPick(\''+kq+'\',\''+p+'\')">'+(on?(lk?'🔒 ':'✓ '):'')+p+'</button>';
+      if(p.length>1) btns2+=cell; else btns+=cell;
     });
     var note='';
-    if(m){ var mp2=m.result==='WIN_HOME'?'1':m.result==='WIN_AWAY'?'2':'X'; note='<div class="duel-line">'+tx('dMach')+' <b>'+mp2+'</b> · '+tx('dPend')+'</div>'; }
-    rows+='<div class="duel-row'+(d?' picked':'')+'"><div class="duel-teams">'+esc(it.home)+' – '+esc(it.away)+'</div><div class="duel-pick">'+btns+'</div>'+note+'</div>';
+    if(d&&!lk) note='<button class="duel-ok" onclick="duelLock(\''+kq+'\')">'+tx('dValid')+'</button><div class="duel-hint">'+tx('dTapAgain')+'</div>';
+    else if(lk&&o.noprob) note='<div class="duel-hint">'+tx('dNoProb')+'</div>';
+    else if(lk&&o.unfair) note='<div class="duel-hint">'+tx('dNoFair')+'</div>';
+    else if(lk&&m){ var mp2=o.mp; note='<div class="duel-line">'+tx('dMach')+' <b>'+mp2+'</b> · '+tx('dPend')+'</div>'; }
+    else if(lk) note='<button class="duel-see" onclick="duelReveal(\''+kq+'\')">'+tx('dSee')+'</button>';
+    rows+='<div class="duel-row'+(lk?' picked':'')+'"><div class="duel-teams">'+esc(it.home)+' – '+esc(it.away)+'</div><div class="duel-pick">'+btns+'</div><div class="duel-pick dbl"><span class="duel-dl">'+tx('dDbl')+'</span>'+btns2+'</div>'+note+'</div>';
   });
   if(!rows&&!done) rows='<div class="roi-empty">'+tx('dEmpty')+'</div>';
   var bar=items.length?'<div class="duel-bar"><div class="duel-bar-t">'+tx('dCount').replace('{a}',picked).replace('{b}',items.length)+'</div><div class="duel-bar-b"><div style="width:'+Math.round(picked/items.length*100)+'%"></div></div></div>':'';
-  body.innerHTML=bar+'<div class="duel-sub">'+tx('dSub')+'</div>'+head+rows+(done?'<div class="duel-sec">'+tx('dDone')+'</div>'+done:'')+'<div class="duel-rule">'+tx('dChg')+' '+tx('dRule')+'</div>';
+  body.innerHTML=bar+'<div class="duel-sub">'+tx('dSub')+'</div>'+head+rows+(done?'<div class="duel-sec">'+tx('dDone')+'</div>'+done:'')+'<div class="duel-rule">'+tx('dRule')+'</div>';
   openSheet('duelModal'); body.scrollTop=sc;
 }
 function duelSVG(){
-  var S=duelStats(),df=Math.abs(S.H-S.M);
+  var S=duelStats('S'),df=Math.abs(S.H-S.M);
   var txt=S.H>S.M?tx('dLead').replace('{n}',df):S.H<S.M?tx('dBehind').replace('{n}',df):tx('dEven');
   if(S.streak>1) txt+=' · '+tx('dStreak').replace('{n}',S.streak);
   var sq='';for(var i=0;i<7;i++){var r=S.last[i],c=r===undefined?'#2a3340':r>0?'#00FF88':r<0?'#FF5C7C':'#7d8896';sq+='<rect x="'+(145+i*14)+'" y="304" width="10" height="10" rx="2" fill="'+c+'"/>';}
