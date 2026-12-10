@@ -2248,7 +2248,7 @@ body::after{
 .duel-btn{display:block;margin:0 auto 12px;padding:9px 18px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:800}
 .duel-row{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .duel-teams{font-weight:700;font-size:14px;margin-bottom:6px}.duel-line{font-size:13px}.duel-res{font-size:12px;font-weight:700;margin-top:2px}
-.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:11px;border:0;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}
+.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
 </style>
 </head>
 <body>
@@ -6433,17 +6433,25 @@ function duelStats(){
     if(run){ if(o.res>0)streak++; else if(o.res<0)run=false; }});
   return {H:H,M:M,n:n,streak:streak,last:last};
 }
+Object.assign(SCX,{
+"dCount":["{a}/{b} picked","{a}/{b} choisis","{a}/{b} elegidos","{a}/{b} escolhidos","{a}/{b} scelti","{a}/{b} getippt","{a}/{b} تم اختيارها"],
+"dChg":["You can change your pick until the machine reveals its own.","Tu peux changer ton choix tant que la machine n'a pas dévoilé le sien.","Puedes cambiar tu elección hasta que la máquina revele la suya.","Podes mudar a escolha até a máquina revelar a dela.","Puoi cambiare la scelta finché la macchina non rivela la sua.","Du kannst ändern, bis die Maschine ihren Tipp zeigt.","يمكنك تغيير اختيارك حتى تكشف الآلة اختيارها."],
+"dDone":["SETTLED DUELS","DUELS TERMINÉS","DUELOS TERMINADOS","DUELOS TERMINADOS","DUELLI CONCLUSI","ABGESCHLOSSENE DUELLE","مواجهات منتهية"]
+});
 function duelPick(k,p){
-  var ds=duelLoad(); if(ds.some(function(d){return d.k===k;})) return;
-  var pool=(window.matchPool||[]).filter(function(m){return duelKey(m.home,m.away,m.dateUTC)===k;})[0]; if(!pool) return;
-  if(pool.dateUTC&&new Date(pool.dateUTC)<=new Date()) return;
-  ds.unshift({k:k,home:pool.home,away:pool.away,ko:pool.dateUTC||null,pick:p,ts:new Date().toISOString(),comp:pool.competition||''});
+  var ds=duelLoad(),ex=null; ds.forEach(function(d){if(d.k===k)ex=d;});
+  if(ex){ if(duelMachine(ex)) return; ex.pick=p; ex.ts=new Date().toISOString(); }
+  else {
+    var pool=(window.matchPool||[]).filter(function(m){return duelKey(m.home,m.away,m.dateUTC)===k;})[0]; if(!pool) return;
+    if(pool.dateUTC&&new Date(pool.dateUTC)<=new Date()) return;
+    ds.unshift({k:k,home:pool.home,away:pool.away,ko:pool.dateUTC||null,pick:p,ts:new Date().toISOString(),comp:pool.competition||''});
+  }
   localStorage.setItem('sc_duel',JSON.stringify(ds.slice(0,200))); openDuel(true);
 }
 function openDuel(skipGrade){
   if(!skipGrade){ autoGrade(function(){ openDuel(true); }); return; }
-  var body=document.getElementById('duelBody'),S=duelStats(),ds=duelLoad(),have={};
-  ds.forEach(function(d){have[d.k]=1;});
+  var body=document.getElementById('duelBody'),sc=body.scrollTop,S=duelStats(),ds=duelLoad(),dm={};
+  ds.forEach(function(d){dm[d.k]=d;});
   var head;
   if(S.n<30) head='<div class="duel-score"><div class="duel-n">—</div></div><div class="duel-meas">'+tx('dMeas').replace('{n}',S.n)+'</div>';
   else {
@@ -6451,29 +6459,34 @@ function openDuel(skipGrade){
     head='<div class="duel-score"><span style="color:#00FF88">'+S.H+'</span><span style="color:#FFC933"> — </span><span style="color:#FF5C7C">'+S.M+'</span></div><div class="duel-meas">'+txt+(S.streak>1?' · '+tx('dStreak').replace('{n}',S.streak):'')+'</div>'+
       '<button class="duel-btn" onclick="duelShare()">'+tx('dShare')+'</button>';
   }
-  var rows='';
+  var items=[],seen={},now=new Date();
+  (window.matchPool||[]).filter(function(m){return m.sportId==='foot'&&m.dateUTC&&new Date(m.dateUTC)>now;}).slice(0,12).forEach(function(m){
+    var k=duelKey(m.home,m.away,m.dateUTC); seen[k]=1; items.push({k:k,home:m.home,away:m.away,ko:m.dateUTC});});
+  var done='',picked=0;
   ds.forEach(function(d){
-    var o=duelOutcome(d),L={'1':'1','X':'X','2':'2'},st;
+    var o=duelOutcome(d);
     if(o.done){
       var mp=o.m.result==='WIN_HOME'?'1':o.m.result==='WIN_AWAY'?'2':'X';
-      st='<div class="duel-line">'+tx('dYou')+' <b>'+L[d.pick]+'</b> · '+tx('dMach')+' <b>'+mp+'</b> · '+esc(o.score)+'</div><div class="duel-res" style="color:'+(o.res>0?'#00FF88':o.res<0?'#FF5C7C':'#aab')+'">'+(o.res>0?tx('dWin'):o.res<0?tx('dLose'):tx('dTie'))+'</div>';
-    } else if(o.m){
-      var mp2=o.m.result==='WIN_HOME'?'1':o.m.result==='WIN_AWAY'?'2':'X';
-      st='<div class="duel-line">'+tx('dYou')+' <b>'+L[d.pick]+'</b> · '+tx('dMach')+' <b>'+mp2+'</b></div><div class="duel-res" style="color:#aab">'+tx('dPend')+'</div>';
-    } else {
-      st='<div class="duel-line">'+tx('dYou')+' <b>'+L[d.pick]+'</b> · '+tx('dLocked')+'</div><div class="duel-res" style="color:#aab">'+tx('dWait')+'</div>';
-    }
-    rows+='<div class="duel-row"><div class="duel-teams">'+esc(d.home)+' – '+esc(d.away)+'</div>'+st+'</div>';
+      done+='<div class="duel-row"><div class="duel-teams">'+esc(d.home)+' – '+esc(d.away)+'</div><div class="duel-line">'+tx('dYou')+' <b>'+d.pick+'</b> · '+tx('dMach')+' <b>'+mp+'</b> · '+esc(o.score)+'</div><div class="duel-res" style="color:'+(o.res>0?'#00FF88':o.res<0?'#FF5C7C':'#aab')+'">'+(o.res>0?tx('dWin'):o.res<0?tx('dLose'):tx('dTie'))+'</div></div>';
+    } else if(!seen[d.k]){ seen[d.k]=1; items.push({k:d.k,home:d.home,away:d.away,ko:d.ko}); }
   });
-  var open='';
-  (window.matchPool||[]).filter(function(m){return m.sportId==='foot'&&m.dateUTC&&new Date(m.dateUTC)>new Date();}).slice(0,12).forEach(function(m){
-    var k=duelKey(m.home,m.away,m.dateUTC); if(have[k])return;
-    open+='<div class="duel-row"><div class="duel-teams">'+esc(m.home)+' – '+esc(m.away)+'</div><div class="duel-pick">'+
-      ['1','X','2'].map(function(p){return '<button class="duel-p" onclick="duelPick(\''+k.replace(/'/g,"\\'")+'\',\''+p+'\')">'+p+'</button>';}).join('')+'</div></div>';
+  items.sort(function(x,y){return new Date(x.ko||0)-new Date(y.ko||0);});
+  items.forEach(function(it){ if(dm[it.k]) picked++; });
+  var rows='';
+  items.forEach(function(it){
+    var d=dm[it.k],m=d?duelMachine(d):null,btns='';
+    ['1','X','2'].forEach(function(p){
+      var on=d&&d.pick===p;
+      btns+='<button class="duel-p'+(on?' on':'')+'"'+(m?' disabled':'')+' onclick="duelPick(\''+it.k.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\',\''+p+'\')">'+(on?'✓ ':'')+p+'</button>';
+    });
+    var note='';
+    if(m){ var mp2=m.result==='WIN_HOME'?'1':m.result==='WIN_AWAY'?'2':'X'; note='<div class="duel-line">'+tx('dMach')+' <b>'+mp2+'</b> · '+tx('dPend')+'</div>'; }
+    rows+='<div class="duel-row'+(d?' picked':'')+'"><div class="duel-teams">'+esc(it.home)+' – '+esc(it.away)+'</div><div class="duel-pick">'+btns+'</div>'+note+'</div>';
   });
-  if(!open&&!rows) open='<div class="roi-empty">'+tx('dEmpty')+'</div>';
-  body.innerHTML='<div class="duel-sub">'+tx('dSub')+'</div>'+head+open+rows+'<div class="duel-rule">'+tx('dRule')+'</div>';
-  openSheet('duelModal');
+  if(!rows&&!done) rows='<div class="roi-empty">'+tx('dEmpty')+'</div>';
+  var bar=items.length?'<div class="duel-bar"><div class="duel-bar-t">'+tx('dCount').replace('{a}',picked).replace('{b}',items.length)+'</div><div class="duel-bar-b"><div style="width:'+Math.round(picked/items.length*100)+'%"></div></div></div>':'';
+  body.innerHTML=bar+'<div class="duel-sub">'+tx('dSub')+'</div>'+head+rows+(done?'<div class="duel-sec">'+tx('dDone')+'</div>'+done:'')+'<div class="duel-rule">'+tx('dChg')+' '+tx('dRule')+'</div>';
+  openSheet('duelModal'); body.scrollTop=sc;
 }
 function duelSVG(){
   var S=duelStats(),df=Math.abs(S.H-S.M);
