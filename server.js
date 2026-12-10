@@ -256,6 +256,149 @@ async function updateOutcome(id, result, correct) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// REGISTRE SUPERCOACH — mesure objective, independante de l'appareil
+// 1 match = 1 ligne, ecrite AVANT le coup d'envoi puis jamais modifiee
+// (seuls les cotes de cloture et le resultat sont ajoutes ensuite).
+// Toute erreur est absorbee : le registre ne doit JAMAIS faire echouer une analyse.
+// ─────────────────────────────────────────────────────────────
+let _ledgerReady = false;
+async function ensureLedger() {
+  if (!sql) return false;
+  if (_ledgerReady) return true;
+  try {
+    await sql(`CREATE TABLE IF NOT EXISTS sc_ledger (
+      id SERIAL PRIMARY KEY,
+      fixture_id INTEGER UNIQUE NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      kickoff TIMESTAMPTZ NOT NULL,
+      home TEXT, away TEXT, competition TEXT,
+      pick TEXT NOT NULL,
+      confidence INTEGER, units INTEGER,
+      p_home REAL, p_draw REAL, p_away REAL,
+      model_asked TEXT, model_answered TEXT,
+      odds_h REAL, odds_d REAL, odds_a REAL, odds_book TEXT,
+      close_h REAL, close_d REAL, close_a REAL, close_at TIMESTAMPTZ,
+      status TEXT,
+      home_goals INTEGER, away_goals INTEGER,
+      outcome TEXT, correct BOOLEAN, brier REAL, graded_at TIMESTAMPTZ
+    )`);
+    await sql(`CREATE INDEX IF NOT EXISTS idx_ledger_pending ON sc_ledger(status, kickoff)`);
+    _ledgerReady = true;
+    return true;
+  } catch (e) { console.warn('[LEDGER] table indisponible:', e.message); return false; }
+}
+
+// Cotes 1X2 (victoire domicile / nul / victoire exterieur) d'un match, via API-Football.
+async function fetchOdds1X2(fid) {
+  if (!APISPORTS_KEY || !fid) return null;
+  try {
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 6000);
+    const r = await fetch('https://v3.football.api-sports.io/odds?fixture=' + fid, { signal: ctrl.signal, headers: { 'x-apisports-key': APISPORTS_KEY } });
+    clearTimeout(tm);
+    const d = await r.json();
+    const books = (d && d.response && d.response[0] && d.response[0].bookmakers) || [];
+    for (const b of books) {
+      const bet = (b.bets || []).find(x => x.id === 1 || /match winner/i.test(x.name || ''));
+      if (!bet) continue;
+      const g = k => { const v = (bet.values || []).find(x => String(x.value).toLowerCase() === k); const o = v ? parseFloat(v.odd) : NaN; return o > 1 ? o : null; };
+      const h = g('home'), dr = g('draw'), a = g('away');
+      if (h && dr && a) return { h, d: dr, a, book: b.name || null };
+    }
+    return null;
+  } catch (e) { return null; }
+}
+
+async function ledgerRecord(info) {
+  try {
+    if (!sql || !info || !info.fid || !info.ko) return;
+    const ko = new Date(info.ko).getTime();
+    if (!(ko > Date.now() + 60000)) return; // uniquement AVANT le coup d'envoi
+    if (!(await ensureLedger())) return;
+    const o = await fetchOdds1X2(info.fid);
+    await sql(
+      `INSERT INTO sc_ledger (fixture_id,kickoff,home,away,competition,pick,confidence,units,p_home,p_draw,p_away,model_asked,model_answered,odds_h,odds_d,odds_a,odds_book)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (fixture_id) DO NOTHING`,
+      [info.fid, new Date(ko).toISOString(), info.home || null, info.away || null, info.competition || null, info.pick, info.confidence, info.units,
+       info.pH, info.pD, info.pA, info.modelAsked || null, info.modelAnswered || null,
+       o ? o.h : null, o ? o.d : null, o ? o.a : null, o ? o.book : null]
+    );
+  } catch (e) { console.warn('[LEDGER] enregistrement ignore:', e.message); }
+}
+
+function ledgerOutcome(h, a) { return h > a ? 'WIN_HOME' : h < a ? 'WIN_AWAY' : 'DRAW'; }
+
+// Note automatiquement les matchs termines (resultat 90 minutes) ; annule les matchs annules/abandonnes.
+async function ledgerGrade() {
+  try {
+    if (!sql || !APISPORTS_KEY || !(await ensureLedger())) return;
+    const rows = await sql(`SELECT fixture_id, pick, p_home, p_draw, p_away, kickoff FROM sc_ledger WHERE status IS NULL AND kickoff < now() - interval '2 hours 20 minutes' ORDER BY kickoff ASC LIMIT 20`);
+    if (!rows.length) return;
+    const r = await fetch('https://v3.football.api-sports.io/fixtures?ids=' + rows.map(x => x.fixture_id).join('-'), { headers: { 'x-apisports-key': APISPORTS_KEY } });
+    const d = await r.json();
+    const byId = {};
+    (d.response || []).forEach(f => { if (f.fixture && f.fixture.id) byId[f.fixture.id] = f; });
+    for (const row of rows) {
+      const f = byId[row.fixture_id];
+      const st = f && f.fixture && f.fixture.status && f.fixture.status.short;
+      const ageH = (Date.now() - new Date(row.kickoff).getTime()) / 3600000;
+      if (f && /^(FT|AET|PEN)$/.test(st)) {
+        const ft = (f.score && f.score.fulltime) || {};
+        const hg = ft.home != null ? ft.home : (f.goals && f.goals.home);
+        const ag = ft.away != null ? ft.away : (f.goals && f.goals.away);
+        if (hg == null || ag == null) continue;
+        const out = ledgerOutcome(hg, ag);
+        const ph = row.p_home || 0, pd = row.p_draw || 0, pa = row.p_away || 0;
+        const brier = Math.pow(ph - (out === 'WIN_HOME' ? 1 : 0), 2) + Math.pow(pd - (out === 'DRAW' ? 1 : 0), 2) + Math.pow(pa - (out === 'WIN_AWAY' ? 1 : 0), 2);
+        await sql(`UPDATE sc_ledger SET status='FT', home_goals=$2, away_goals=$3, outcome=$4, correct=$5, brier=$6, graded_at=now() WHERE fixture_id=$1 AND status IS NULL`,
+          [row.fixture_id, hg, ag, out, out === row.pick, brier]);
+      } else if ((f && /^(CANC|ABD|AWD|WO)$/.test(st)) || ageH > 96) {
+        await sql(`UPDATE sc_ledger SET status='VOID', graded_at=now() WHERE fixture_id=$1 AND status IS NULL`, [row.fixture_id]);
+      }
+    }
+  } catch (e) { console.warn('[LEDGER] notation ignoree:', e.message); }
+}
+
+// Cotes de cloture : on relit les cotes dans l'heure qui precede le coup d'envoi ; la derniere lecture avant le match fait foi.
+async function ledgerClosing() {
+  try {
+    if (!sql || !APISPORTS_KEY || !(await ensureLedger())) return;
+    const rows = await sql(`SELECT fixture_id FROM sc_ledger WHERE status IS NULL AND kickoff > now() AND kickoff < now() + interval '80 minutes' ORDER BY kickoff ASC LIMIT 10`);
+    for (const r of rows) {
+      const o = await fetchOdds1X2(r.fixture_id);
+      if (o) await sql(`UPDATE sc_ledger SET close_h=$2, close_d=$3, close_a=$4, close_at=now() WHERE fixture_id=$1 AND status IS NULL`, [r.fixture_id, o.h, o.d, o.a]);
+    }
+  } catch (e) { console.warn('[LEDGER] cotes de cloture ignorees:', e.message); }
+}
+
+function startLedgerJobs() {
+  if (!sql) return;
+  setInterval(() => { ledgerClosing(); }, 8 * 60 * 1000);
+  setInterval(() => { ledgerGrade(); }, 20 * 60 * 1000);
+  setTimeout(() => { ledgerGrade(); }, 60 * 1000);
+}
+
+// Le suivi d'absences de l'API ne couvre pas toutes les ligues : on interroge la couverture officielle de la ligue.
+const _covCache = new Map();
+async function leagueHasInjuryCoverage(leagueId, season) {
+  if (!leagueId || !season || !APISPORTS_KEY) return null;
+  const k = leagueId + ':' + season, c = _covCache.get(k);
+  if (c && Date.now() - c.t < 86400000) return c.v;
+  try {
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch('https://v3.football.api-sports.io/leagues?id=' + leagueId + '&season=' + season, { signal: ctrl.signal, headers: { 'x-apisports-key': APISPORTS_KEY } });
+    clearTimeout(tm);
+    const d = await r.json();
+    const cov = d && d.response && d.response[0] && d.response[0].seasons && d.response[0].seasons[0] && d.response[0].seasons[0].coverage;
+    const v = cov && typeof cov.injuries === 'boolean' ? cov.injuries : null;
+    if (v !== null) _covCache.set(k, { t: Date.now(), v });
+    return v;
+  } catch (e) { return null; }
+}
+
+// Memoire 2 minutes : une analyse identique demandee deux fois ne rappelle ni l'API ni l'IA.
+const _amCache = new Map();
+
+// ─────────────────────────────────────────────────────────────
 // COUCHE 1 — EXTRACTION INTELLIGENTE VIA GEMINI
 // Remplace la table d'alias en dur — scalable toutes ligues mondiales
 // ─────────────────────────────────────────────────────────────
@@ -1212,7 +1355,54 @@ app.get('/diag', async (req, res) => {
     out.matchs_du_jour = (fd.response || []).length;
     out.erreurs_matchs = fd.errors && (Array.isArray(fd.errors) ? fd.errors : Object.values(fd.errors));
   } catch (e) { out.exception = e.message; }
+  try {
+    if (sql && (await ensureLedger())) {
+      const c = await sql(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status='FT')::int AS notes, count(*) FILTER (WHERE status IS NULL)::int AS en_attente, count(*) FILTER (WHERE odds_h IS NOT NULL)::int AS avec_cotes FROM sc_ledger`);
+      out.registre = c[0];
+    } else out.registre = 'indisponible';
+  } catch (e) { out.registre = 'erreur: ' + e.message; }
   res.json(out);
+});
+
+let _ledgerStatsCache = null;
+app.get('/ledger', async (req, res) => {
+  try {
+    if (!sql || !(await ensureLedger())) return res.json({ success: true, available: false });
+    if (_ledgerStatsCache && Date.now() - _ledgerStatsCache.t < 60000) return res.json(_ledgerStatsCache.body);
+    await ledgerGrade();
+    const rows = await sql(`SELECT fixture_id, kickoff, home, away, competition, pick, confidence, status, home_goals, away_goals, correct, brier, odds_h, odds_d, odds_a, close_h, close_d, close_a FROM sc_ledger ORDER BY kickoff DESC LIMIT 400`);
+    const graded = rows.filter(r => r.status === 'FT');
+    const pending = rows.filter(r => !r.status).length;
+    const hits = graded.filter(r => r.correct).length;
+    const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    const buckets = [[52, 59], [60, 69], [70, 79], [80, 99]].map(b => {
+      const g = graded.filter(r => r.confidence >= b[0] && r.confidence <= b[1]);
+      return { lo: b[0], hi: b[1], n: g.length, stated: g.length ? Math.round(avg(g.map(r => r.confidence))) : null, actual: g.length ? Math.round(g.filter(r => r.correct).length / g.length * 100) : null };
+    }).filter(b => b.n > 0);
+    // Reference : "toujours le favori du marche" sur les memes matchs (cotes de cloture si disponibles, sinon cotes a l'analyse)
+    let favN = 0, favOk = 0, agree = 0;
+    graded.forEach(r => {
+      const o = [r.close_h || r.odds_h, r.close_d || r.odds_d, r.close_a || r.odds_a];
+      if (!o[0] || !o[1] || !o[2]) return;
+      const i = o.indexOf(Math.min.apply(null, o));
+      const favPick = ['WIN_HOME', 'DRAW', 'WIN_AWAY'][i];
+      favN++; if ((favPick === 'WIN_HOME' && r.home_goals > r.away_goals) || (favPick === 'DRAW' && r.home_goals === r.away_goals) || (favPick === 'WIN_AWAY' && r.home_goals < r.away_goals)) favOk++;
+      if (favPick === r.pick) agree++;
+    });
+    const body = {
+      success: true, available: true,
+      total: rows.length, graded: graded.length, pending, hits,
+      hit_rate: graded.length ? Math.round(hits / graded.length * 100) : null,
+      avg_confidence: graded.length ? Math.round(avg(graded.map(r => r.confidence))) : null,
+      brier: graded.length ? Math.round(avg(graded.map(r => r.brier || 0)) * 1000) / 1000 : null,
+      brier_reference: 0.667,
+      buckets,
+      favorite: { n: favN, hit_rate: favN ? Math.round(favOk / favN * 100) : null, same_pick: favN ? Math.round(agree / favN * 100) : null },
+      recent: rows.slice(0, 25).map(r => ({ home: r.home, away: r.away, kickoff: r.kickoff, pick: r.pick, confidence: r.confidence, status: r.status || 'PENDING', score: r.status === 'FT' ? r.home_goals + '-' + r.away_goals : null, correct: r.correct }))
+    };
+    _ledgerStatsCache = { t: Date.now(), body };
+    res.json(body);
+  } catch (e) { res.json({ success: true, available: false, error: e.message }); }
 });
 
 app.get('/health', async (req, res) => {
@@ -1457,6 +1647,17 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
       return res.status(400).json({ error: 'apiData manquant (home, away requis)' });
     }
 
+    // Analyse identique deja faite il y a moins de 2 minutes : on renvoie la meme reponse (sans nouvel appel IA).
+    const _ck = [apiData.home, apiData.away, apiData.date || '', apiData.userLang || ''].join('|').toLowerCase();
+    if (!odds) {
+      const _c = _amCache.get(_ck);
+      if (_c && Date.now() - _c.t < 120000) {
+        console.log('[/analyze-match] reponse en memoire (doublon evite):', apiData.home, 'vs', apiData.away);
+        clearTimeout(timeout);
+        return res.json(_c.body);
+      }
+    }
+
     // ── Enrichissement automatique API-Football ──
     let eloHomeTeamId = null, eloAwayTeamId = null; // hoisté pour le lookup Elo additif en fin de fonction
     let dataOk = false; const dataMissing = [];
@@ -1532,6 +1733,8 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
           // vide comme une confirmation "personne n'est blessé" ; c'est juste "rien à signaler".
           apiData.homeAbsences = {};
           apiData.awayAbsences = {};
+          apiData.absencesCovered = null;
+          try { apiData.absencesCovered = await leagueHasInjuryCoverage(match.league && match.league.id, match.league && match.league.season); } catch (e) {}
           try {
             const injCtrl = new AbortController();
             setTimeout(() => injCtrl.abort(), 5000);
@@ -1769,13 +1972,25 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
     }
 
     clearTimeout(timeout);
-    res.json({
+    // Registre : 1 ligne par match, avant le coup d'envoi (n'attend pas, n'echoue jamais).
+    try {
+      if (sport === 'football' && apiData._fid && apiData._ko) {
+        const _h = fp.home_win || 0, _d = fp.draw || 0, _a = fp.away_win || 0;
+        const _pick = (_h >= _a && _h >= _d) ? 'WIN_HOME' : (_a >= _h && _a >= _d) ? 'WIN_AWAY' : 'DRAW';
+        const _conf = Math.round(Number(geminiResult.confidence) || 0);
+        const _units = _conf >= 90 ? 5 : _conf >= 80 ? 4 : _conf >= 70 ? 3 : _conf >= 60 ? 2 : _conf >= 52 ? 1 : 0;
+        ledgerRecord({ fid: apiData._fid, ko: apiData._ko, home: apiData.home, away: apiData.away, competition: apiData.competition,
+          pick: _pick, confidence: _conf, units: _units, pH: _h, pD: _d, pA: _a, modelAsked, modelAnswered });
+      }
+    } catch (e) {}
+    const _body = {
       success: true,
       result: geminiResult,
       kelly: premium ? kelly : null,
       kellyLocked: !!(kelly && !premium),
       data: {
         fixtureId: apiData._fid ?? null, kickoff: apiData._ko ?? null,
+        absencesCovered: apiData.absencesCovered ?? null,
         modelAsked, modelAnswered,
         homeRank: apiData.homeRank ?? null, awayRank: apiData.awayRank ?? null,
         homeForm: apiData.homeForm ?? null, awayForm: apiData.awayForm ?? null,
@@ -1784,7 +1999,12 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
       },
       eloSignal,
       markets,
-    });
+    };
+    if (!odds) {
+      _amCache.set(_ck, { t: Date.now(), body: _body });
+      if (_amCache.size > 200) { const first = _amCache.keys().next().value; _amCache.delete(first); }
+    }
+    res.json(_body);
 
   } catch(e) {
     clearTimeout(timeout);
@@ -1978,11 +2198,16 @@ app.post('/results', async (req, res) => {
     if (!ids.length || !APISPORTS_KEY) return res.json({ success: true, results: [] });
     const r = await fetch('https://v3.football.api-sports.io/fixtures?ids=' + ids.join('-'), { headers: { 'x-apisports-key': APISPORTS_KEY } });
     const d = await r.json();
-    const results = (d.response || []).map(f => ({
-      id: f.fixture && f.fixture.id,
-      status: f.fixture && f.fixture.status && f.fixture.status.short,
-      home: f.goals && f.goals.home, away: f.goals && f.goals.away
-    }));
+    const results = (d.response || []).map(f => {
+      const ft = (f.score && f.score.fulltime) || {};
+      return {
+        id: f.fixture && f.fixture.id,
+        status: f.fixture && f.fixture.status && f.fixture.status.short,
+        // Score a 90 minutes (le pari 1X2 ne compte ni prolongation ni tirs au but)
+        home: ft.home != null ? ft.home : (f.goals && f.goals.home),
+        away: ft.away != null ? ft.away : (f.goals && f.goals.away)
+      };
+    });
     res.json({ success: true, results });
   } catch (e) { res.status(500).json({ success: false, error: e.message, results: [] }); }
 });
@@ -4039,6 +4264,7 @@ app.get('/admin/regression-test', async (req, res) => {
 });
 
 app.listen(PORT, () => {
+  try { startLedgerJobs(); } catch (e) { console.warn('[LEDGER] taches non demarrees:', e.message); }
   console.log('SUPERCOACH API v9.3 — port '+PORT);
   setTimeout(()=>{
     fetchAllESPN(['foot','basket','baseball']).then(()=>console.log('[WARMUP] ESPN OK'));
