@@ -308,13 +308,29 @@ async function fetchOdds1X2(fid) {
   } catch (e) { return null; }
 }
 
+// Probabilites du marche SANS marge du bookmaker (normalisation proportionnelle des inverses des cotes 1X2).
+function demargin(h, d, a) {
+  if (!(h > 1) || !(d > 1) || !(a > 1)) return null;
+  const ih = 1 / h, id = 1 / d, ia = 1 / a, tot = ih + id + ia;
+  return { pH: ih / tot, pD: id / tot, pA: ia / tot, margin: (tot - 1) * 100 };
+}
+// Cotes 1X2 avec petite memoire de 10 minutes (evite de redemander les memes cotes a chaque analyse).
+const _oddsCache = new Map();
+async function fetchOdds1X2Cached(fid) {
+  const c = _oddsCache.get(fid);
+  if (c && Date.now() - c.t < 600000) return c.o;
+  const o = await fetchOdds1X2(fid);
+  if (o) { _oddsCache.set(fid, { t: Date.now(), o }); if (_oddsCache.size > 300) _oddsCache.delete(_oddsCache.keys().next().value); }
+  return o;
+}
+
 async function ledgerRecord(info) {
   try {
     if (!sql || !info || !info.fid || !info.ko) return;
     const ko = new Date(info.ko).getTime();
     if (!(ko > Date.now() + 60000)) return; // uniquement AVANT le coup d'envoi
     if (!(await ensureLedger())) return;
-    const o = await fetchOdds1X2(info.fid);
+    const o = await fetchOdds1X2Cached(info.fid);
     await sql(
       `INSERT INTO sc_ledger (fixture_id,kickoff,home,away,competition,pick,confidence,units,p_home,p_draw,p_away,model_asked,model_answered,odds_h,odds_d,odds_a,odds_book)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (fixture_id) DO NOTHING`,
@@ -1389,8 +1405,31 @@ app.get('/ledger', async (req, res) => {
       favN++; if ((favPick === 'WIN_HOME' && r.home_goals > r.away_goals) || (favPick === 'DRAW' && r.home_goals === r.away_goals) || (favPick === 'WIN_AWAY' && r.home_goals < r.away_goals)) favOk++;
       if (favPick === r.pick) agree++;
     });
+    // Notre lecture contre le marche sans marge (memes matchs notes) + mouvement des cotes vers notre choix.
+    let mN = 0, mBM = 0, mBO = 0, mMarg = 0, clvN = 0, clvSum = 0, clvPos = 0;
+    const pickIdx = k => (k === 'WIN_HOME' ? 0 : k === 'DRAW' ? 1 : 2);
+    rows.forEach(r => {
+      const open = demargin(r.odds_h, r.odds_d, r.odds_a);
+      const close = demargin(r.close_h, r.close_d, r.close_a);
+      if (close && open) {
+        const po = [open.pH, open.pD, open.pA][pickIdx(r.pick)], pc = [close.pH, close.pD, close.pA][pickIdx(r.pick)];
+        clvN++; clvSum += (pc - po) * 100; if (pc > po) clvPos++;
+      }
+      if (r.status === 'FT') {
+        const m = close || open; if (!m) return;
+        const out = r.home_goals > r.away_goals ? 0 : r.home_goals === r.away_goals ? 1 : 2;
+        const pm = [m.pH, m.pD, m.pA];
+        mBM += pm.reduce((t, p, i) => t + Math.pow(p - (i === out ? 1 : 0), 2), 0);
+        mBO += (r.brier || 0); mMarg += m.margin; mN++;
+      }
+    });
     const body = {
       success: true, available: true,
+      market: {
+        n: mN, brier_market: mN ? Math.round(mBM / mN * 1000) / 1000 : null, brier_model: mN ? Math.round(mBO / mN * 1000) / 1000 : null,
+        margin_avg: mN ? Math.round(mMarg / mN * 10) / 10 : null,
+        clv_n: clvN, clv_points: clvN ? Math.round(clvSum / clvN * 10) / 10 : null, clv_pos_pct: clvN ? Math.round(clvPos / clvN * 100) : null
+      },
       total: rows.length, graded: graded.length, pending, hits,
       hit_rate: graded.length ? Math.round(hits / graded.length * 100) : null,
       avg_confidence: graded.length ? Math.round(avg(graded.map(r => r.confidence))) : null,
@@ -1972,6 +2011,28 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
     }
 
     clearTimeout(timeout);
+    // Marche sans marge + ecart avec notre lecture (information, jamais un signal de pari). N'echoue jamais.
+    let market = null;
+    try {
+      if (sport === 'football' && apiData._fid) {
+        const mo = await Promise.race([fetchOdds1X2Cached(apiData._fid), new Promise(r => setTimeout(() => r(null), 3500))]);
+        const dm = mo && demargin(mo.h, mo.d, mo.a);
+        if (dm) {
+          const _h0 = fp.home_win || 0, _d0 = fp.draw || 0, _a0 = fp.away_win || 0;
+          const _k = (_h0 >= _a0 && _h0 >= _d0) ? 'WIN_HOME' : (_a0 >= _h0 && _a0 >= _d0) ? 'WIN_AWAY' : 'DRAW';
+          const mp = _k === 'WIN_HOME' ? dm.pH : _k === 'WIN_AWAY' ? dm.pA : dm.pD;
+          const op = _k === 'WIN_HOME' ? _h0 : _k === 'WIN_AWAY' ? _a0 : _d0;
+          const gap = Math.round((op - mp) * 100);
+          market = {
+            label: 'consensus du marche sans marge', book: mo.book || null,
+            pH: Math.round(dm.pH * 100), pD: Math.round(dm.pD * 100), pA: Math.round(dm.pA * 100),
+            margin: Math.round(dm.margin * 10) / 10,
+            pick: _k, ourPct: Math.round(op * 100), marketPct: Math.round(mp * 100), gapPoints: gap,
+            alert: Math.abs(gap) >= 15
+          };
+        }
+      }
+    } catch (e) { market = null; }
     // Registre : 1 ligne par match, avant le coup d'envoi (n'attend pas, n'echoue jamais).
     try {
       if (sport === 'football' && apiData._fid && apiData._ko) {
@@ -1999,6 +2060,7 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
       },
       eloSignal,
       markets,
+      market,
     };
     if (!odds) {
       _amCache.set(_ck, { t: Date.now(), body: _body });
