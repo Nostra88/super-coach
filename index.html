@@ -6669,7 +6669,8 @@ function duelReveal(k){
   closeSheet('duelModal'); window.selectedMatches=[pool.id]; analyzeFlux();
 }
 function openDuel(skipGrade){
-  if(!skipGrade){ autoGrade(function(){ openDuel(true); }); return; }
+  // Ouverture immediate : la notation des anciens matchs se fait en arriere-plan (jamais bloquante).
+  if(!skipGrade){ openDuel(true); autoGrade(function(){ var m=document.getElementById('duelModal'); if(m&&m.classList.contains('open')) openDuel(true); }); return; }
   var body=document.getElementById('duelBody'),sc=body.scrollTop,S=duelStats('S'),ds=duelLoad(),dm={};
   ds.forEach(function(d){dm[d.k]=d;});
   function blk(St,lbl,share){
@@ -6775,7 +6776,7 @@ function calibBlock(hist){
   return '<div class="roi-overview"><div class="roi-ov-title">'+tx('cTitle')+'</div>'+rows+warn+'</div>';
 }
 function openROI(){
-  if(!window._gradedOnce){ window._gradedOnce=true; autoGrade(function(){ openROI(); }); return; }
+  if(!window._gradedOnce){ window._gradedOnce=true; var _gd=false, _go=function(){ if(_gd) return; _gd=true; openROI(); }; setTimeout(_go, 3500); autoGrade(_go); return; }
   window._gradedOnce=false;
   dedupeHist();
   var hist=JSON.parse(localStorage.getItem('sc_hist')||'[]');
