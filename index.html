@@ -2237,6 +2237,11 @@ body::after{
 .ucl-f.on{color:#E0C36A;border-color:rgba(224,195,106,.45)}
 .ucl-list .flux-item{margin-bottom:8px}
 
+.help-btn{width:100%;padding:14px;background:var(--s2);border:1px solid var(--b1);border-radius:10px;color:var(--text,#e6edf3);font-size:15px;cursor:pointer;margin-bottom:10px}
+.help-card{display:flex;gap:14px;align-items:flex-start;background:var(--s2);border:1px solid var(--b1);border-radius:14px;padding:16px;margin-bottom:12px}
+.help-ico{flex:0 0 40px;height:40px;border-radius:12px;background:rgba(74,222,128,.1);display:flex;align-items:center;justify-content:center;color:var(--green3,#4ade80)}
+.help-t{font-weight:800;font-size:15px;color:var(--text,#e6edf3);margin-bottom:5px}
+.help-p{font-size:13px;line-height:1.5;color:var(--text2,#8b949e)}
 </style>
   <!-- Supabase Auth SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -2248,7 +2253,8 @@ body::after{
 .duel-btn{display:block;margin:0 auto 12px;padding:9px 18px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:800}
 .duel-row{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .duel-teams{font-weight:700;font-size:14px;margin-bottom:6px}.duel-line{font-size:13px}.duel-res{font-size:12px;font-weight:700;margin-top:2px}
-.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-ok{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:900;letter-spacing:1px}.duel-see{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #FF5C7C;border-radius:10px;background:transparent;color:#FF5C7C;font-weight:800}.duel-hint{font-size:11px;opacity:.6;margin-top:5px;text-align:center}.card-home{display:block;width:100%;margin:-4px 0 12px;padding:11px;border:1px solid #FFC933;border-radius:14px;background:transparent;color:#FFC933;font-weight:900;letter-spacing:2px;font-size:12px}.card-nick{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #2a3a33;background:#0f1a22;color:#fff;font-size:15px;font-weight:700;margin-bottom:10px}.card-svg svg{width:100%;height:auto;display:block;border-radius:22px}.duel-pick.dbl{margin-top:6px;align-items:center}.duel-dl{font-size:9px;letter-spacing:1px;opacity:.55;width:56px;line-height:1.1}.duel-p.p2{padding:8px;font-size:14px}.duel-two{display:grid;gap:6px}.duel-blk{border-top:1px solid rgba(255,255,255,.08);padding-top:6px}.duel-lbl{font-size:10px;letter-spacing:2px;opacity:.6;text-align:center;font-weight:800}.duel-score.sm{font-size:34px}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
+.duel-pick{display:flex;gap:8px}.duel-p{flex:1;padding:12px;border:2px solid transparent;border-radius:10px;background:#16222c;color:#fff;font-weight:900;font-size:16px}.duel-p.on{background:#00c46a;border-color:#00FF88;color:#04210f}.duel-p:disabled{opacity:.55}.duel-row.picked .duel-teams{color:#00FF88}.duel-bar{position:sticky;top:0;z-index:5;background:#0f1a22;padding:8px 0 10px;margin-bottom:6px}.duel-bar-t{font-size:13px;font-weight:800;margin-bottom:6px;text-align:center}.duel-bar-b{height:6px;border-radius:3px;background:#1c2a35;overflow:hidden}.duel-bar-b div{height:100%;background:linear-gradient(90deg,#00FF88,#FFC933)}.duel-ok{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#FFC933;color:#111;font-weight:900;letter-spacing:1px}.duel-see{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #FF5C7C;border-radius:10px;background:transparent;color:#FF5C7C;font-weight:800}.duel-hint{font-size:11px;opacity:.6;margin-top:5px;text-align:center}.card-home{display:block;width:100%;margin:-4px 0 12px;padding:11px;border:1px solid #FFC933;border-radius:14px;background:transparent;color:#FFC933;font-weight:900;letter-spacing:2px;font-size:12px}.card-nick{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #2a3a33;background:#0f1a22;color:#fff;font-size:15px;font-weight:700;margin-bottom:10px}.card-svg svg{width:100%;height:auto;display:block;border-radius:22px}.tip-ov{position:fixed;left:0;right:0;bottom:96px;z-index:99999;display:flex;justify-content:center;padding:0 14px;pointer-events:none}.tip-box{pointer-events:auto;width:100%;max-width:380px;background:rgba(14,22,28,.93);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,201,51,.26);border-radius:16px;padding:12px 14px 10px;box-shadow:0 8px 26px rgba(0,0,0,.45);animation:tipIn .25s ease}@keyframes tipIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}.tip-t{font-weight:800;letter-spacing:2.5px;font-size:11px;color:#FFC933;margin-bottom:7px}.tip-l{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.35;margin:5px 0;color:#dfe9e3}.tip-l i{flex:0 0 5px;height:5px;border-radius:50%;background:#00c46a;margin-top:7px}.tip-ok{display:block;margin:6px 0 0 auto;padding:4px 2px;border:0;background:transparent;color:#FFC933;font-weight:800;font-size:12px;letter-spacing:1px}.tip-q{margin-left:auto;margin-right:8px;width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,201,51,.45);background:transparent;color:#FFC933;font-weight:800;font-size:12px}
+.duel-pick.dbl{margin-top:6px;align-items:center}.duel-dl{font-size:9px;letter-spacing:1px;opacity:.55;width:56px;line-height:1.1}.duel-p.p2{padding:8px;font-size:14px}.duel-two{display:grid;gap:6px}.duel-blk{border-top:1px solid rgba(255,255,255,.08);padding-top:6px}.duel-lbl{font-size:10px;letter-spacing:2px;opacity:.6;text-align:center;font-weight:800}.duel-score.sm{font-size:34px}.duel-sec{margin:16px 0 4px;font-size:11px;letter-spacing:2px;opacity:.6;font-weight:800}
 </style>
 </head>
 <body>
@@ -3402,7 +3408,7 @@ function updateCoachTip() {
 
   var msg = '';
   if (hasFriendly) msg += t('coachFriendly') + ' ';
-  if (n > 5) msg += t('coachVolume');
+  if (n > 10) msg += t('coachVolume');
 
   if (msg) {
     tip.style.display = 'block';
@@ -3542,12 +3548,21 @@ function renderUclList(){
 }
 
 function analyzeFlux() {
+  var INS = {
+    fr:['DONNÉES INSUFFISANTES','Aucun pourcentage affiché sans données réelles (classement, forme).'],
+    en:['INSUFFICIENT DATA','No percentage shown without real data (standings, form).'],
+    es:['DATOS INSUFICIENTES','No se muestra ningún porcentaje sin datos reales (clasificación, forma).'],
+    pt:['DADOS INSUFICIENTES','Nenhuma percentagem sem dados reais (classificação, forma).'],
+    it:['DATI INSUFFICIENTI','Nessuna percentuale senza dati reali (classifica, forma).'],
+    de:['NICHT GENUG DATEN','Keine Prozentwerte ohne echte Daten (Tabelle, Form).'],
+    ar:['بيانات غير كافية','لا تُعرض أي نسبة دون بيانات حقيقية (الترتيب، الأداء الأخير).']
+  };
   var sel = window.selectedMatches || [];
   if (!sel.length && window._extraInsufficient && window._extraInsufficient.length) {
     var _tx = INS[lang] || INS.en, _hh = '';
     window._extraInsufficient.forEach(function(x){
       _hh += '<div class="zero-edge"><div class="zero-edge-title">' + _tx[0] + '</div><div class="zero-edge-sub"><b>' + esc(x.home) + ' – ' + esc(x.away) + '</b><br>' + _tx[1] +
-        '<br><small style="opacity:.6">' + (lang==='fr' ? "Match absent de la liste du jour" : "Match not in today's list") + '</small></div></div>';
+        '<br><small style="opacity:.6">' + tx('xAbs') + '</small></div></div>';
     });
     window._extraInsufficient = null;
     showOut(_hh + '<button class="reset-btn" onclick="resetOut()">' + t('newAnalysis') + '</button>');
@@ -3632,15 +3647,6 @@ function analyzeFlux() {
   }
   // Analyse sur donnees reelles : classement, forme, blessures fournis par le serveur.
   // Sans donnees suffisantes -> carte "Donnees insuffisantes", jamais de pourcentage invente.
-  var INS = {
-    fr:['DONNÉES INSUFFISANTES','Aucun pourcentage affiché sans données réelles (classement, forme).'],
-    en:['INSUFFICIENT DATA','No percentage shown without real data (standings, form).'],
-    es:['DATOS INSUFICIENTES','No se muestra ningún porcentaje sin datos reales (clasificación, forma).'],
-    pt:['DADOS INSUFICIENTES','Nenhuma percentagem sem dados reais (classificação, forma).'],
-    it:['DATI INSUFFICIENTI','Nessuna percentuale senza dati reali (classifica, forma).'],
-    de:['NICHT GENUG DATEN','Keine Prozentwerte ohne echte Daten (Tabelle, Form).'],
-    ar:['بيانات غير كافية','لا تُعرض أي نسبة دون بيانات حقيقية (الترتيب، الأداء الأخير).']
-  };
   function realCard(m, d) {
     var r = d.result || {}, fp = r.final_probability || {};
     var h = fp.home_win || 0, dr = fp.draw || 0, a = fp.away_win || 0;
@@ -3684,11 +3690,11 @@ function analyzeFlux() {
     sel.forEach(function(id) {
       for (var i = 0; i < pool.length; i++) { if (String(pool[i].id) === String(id)) { picked.push(pool[i]); break; } }
     });
-    picked = picked.slice(0, 5);
+    picked = picked.slice(0, 10);
     var _extra = window._extraInsufficient || []; window._extraInsufficient = null;
     if (!picked.length && !_extra.length) { showOut('<div class="err-box">' + t('errNoMatches') + '</div>'); return Promise.resolve(); }
     var okM = [], bad = [];
-    _extra.forEach(function(x){ bad.push({m:x, why:(lang==='fr'?'Match absent de la liste du jour':'Match not in today\'s list')}); });
+    _extra.forEach(function(x){ bad.push({m:x, why:tx('xAbs')}); });
     return picked.reduce(function(chain, m) {
       return chain.then(function() {
         return callAnalyzeMatch([m], null).then(function(d) {
@@ -3821,7 +3827,7 @@ var L = {
     fluxSelectBtn:'Analyze selection',fluxNoneSelected:'Select at least 1 match',
     coachTitle:'Coach advice',
     coachFriendly:'Friendly matches have no real stakes. Confidence capped.',
-    coachVolume:'Over 5 picks: bookmaker margin multiplies. Edge collapses.',
+    coachVolume:'Over 10 picks: bookmaker margin multiplies. Edge collapses.',
     coachSniper:'Sniper mode: 3 picks max · conf ≥75% · real competitions only.',
     friendlyWarning:'Friendly',bigParlay:'Large parlay',
     glossGuide:'GUIDE',
@@ -3902,7 +3908,7 @@ var L = {
     fluxSelectBtn:'Analyser la sélection',fluxNoneSelected:'Sélectionne au moins 1 match',
     coachTitle:'Conseil du Coach',
     coachFriendly:'Les matchs amicaux n\'ont aucun enjeu réel. Confiance bridée.',
-    coachVolume:'Au-delà de 5 picks : la marge du bookmaker se multiplie. L\'avantage s\'effondre.',
+    coachVolume:'Au-delà de 10 picks : la marge du bookmaker se multiplie. L\'avantage s\'effondre.',
     coachSniper:'Mode Sniper : 3 picks max · conf >=75% · compétitions réelles.',
     friendlyWarning:'Amical',bigParlay:'Gros combiné',
     glossGuide:'GUIDE',
@@ -3980,7 +3986,7 @@ var L = {
     fluxTab:'HOY',fluxLoading:'Cargando partidos...',fluxEmpty:'No hay partidos.',
     fluxSelectBtn:'Analizar selección',fluxNoneSelected:'Selecciona al menos 1 partido',
     coachTitle:'Consejo del entrenador',coachFriendly:'Amistosos sin apuestas reales.',
-    coachVolume:'Más de 5 picks: la ventaja se hunde.',coachSniper:'Sniper: max 3 picks · conf >=75%.',
+    coachVolume:'Más de 10 picks: la ventaja se hunde.',coachSniper:'Sniper: max 3 picks · conf >=75%.',
     friendlyWarning:'Amistoso',bigParlay:'Combinada grande',
     glossGuide:'GUÍA',gT1:'Rotaciones C1',gS1:'Profundidad de plantilla.',
     gT2:'Lesiones',gS2:'Bajas notificadas por la fuente de datos (no todas las ligas están cubiertas).',
@@ -4055,7 +4061,7 @@ var L = {
     fluxTab:'HOJE',fluxLoading:'Carregando jogos...',fluxEmpty:'Nenhum jogo.',
     fluxSelectBtn:'Analisar seleção',fluxNoneSelected:'Selecione pelo menos 1',
     coachTitle:'Conselho do treinador',coachFriendly:'Amistosos sem apostas reais.',
-    coachVolume:'Mais de 5 palpites: a vantagem desaparece.',coachSniper:'Sniper: max 3 · conf >=75%.',
+    coachVolume:'Mais de 10 palpites: a vantagem desaparece.',coachSniper:'Sniper: max 3 · conf >=75%.',
     friendlyWarning:'Amistoso',bigParlay:'Múltipla grande',
     glossGuide:'GUIA',gT1:'Rotações C1',gS1:'Profundidade do elenco.',
     gT2:'Lesões',gS2:'Ausências informadas pela fonte de dados (nem todas as ligas são cobertas).',
@@ -4130,7 +4136,7 @@ var L = {
     fluxTab:'OGGI',fluxLoading:'Caricamento...',fluxEmpty:'Nessuna partita.',
     fluxSelectBtn:'Analizza selezione',fluxNoneSelected:'Seleziona almeno 1',
     coachTitle:'Consiglio Coach',coachFriendly:'Amichevoli senza posta reale.',
-    coachVolume:'Oltre 5 pronostici: il margine moltiplica.',coachSniper:'Sniper: max 3 · conf >=75%.',
+    coachVolume:'Oltre 10 pronostici: il margine moltiplica.',coachSniper:'Sniper: max 3 · conf >=75%.',
     friendlyWarning:'Amichevole',bigParlay:'Combinata grande',
     glossGuide:'GUIDA',gT1:'Rotazioni C1',gS1:'Profondità della rosa.',
     gT2:'Infortuni',gS2:'Assenze segnalate dalla fonte dati (non tutti i campionati sono coperti).',
@@ -4206,7 +4212,7 @@ var L = {
     fluxTab:'HEUTE',fluxLoading:'Spiele werden geladen...',fluxEmpty:'Keine Spiele.',
     fluxSelectBtn:'Auswahl analysieren',fluxNoneSelected:'Mindestens 1 Spiel',
     coachTitle:'Coach-Tipp',coachFriendly:'Freundschaftsspiele ohne echte Einsätze.',
-    coachVolume:'Über 5 Picks: Buchmacher-Marge vervielfacht sich.',coachSniper:'Sniper: max 3 · Vertr. >=75%.',
+    coachVolume:'Über 10 Picks: Buchmacher-Marge vervielfacht sich.',coachSniper:'Sniper: max 3 · Vertr. >=75%.',
     friendlyWarning:'Freundschaftsspiel',bigParlay:'Grosse Kombiwette',
     glossGuide:'ANLEITUNG',gT1:'C1-Rotationen',gS1:'Kadertiefe und Müdigkeit.',
     gT2:'Verletzungen',gS2:'Von der Datenquelle gemeldete Ausfälle (nicht jede Liga ist abgedeckt).',
@@ -4281,7 +4287,7 @@ var L = {
     fluxTab:'اليوم',fluxLoading:'جار تحميل المباريات...',fluxEmpty:'لا توجد مباريات.',
     fluxSelectBtn:'تحليل الاختيار',fluxNoneSelected:'اختر مباراة واحدة',
     coachTitle:'نصيحة المدرب',coachFriendly:'المباريات الودية لا رهانات.',
-    coachVolume:'أكثر من 5 اختيارات: الميزة تنهار.',coachSniper:'وضع القناص: 3 اختيارات كحد أقصى.',
+    coachVolume:'أكثر من 10 اختيارات: الميزة تنهار.',coachSniper:'وضع القناص: 3 اختيارات كحد أقصى.',
     friendlyWarning:'مباراة ودية',bigParlay:'مجموع كبير',
     glossGuide:'دليل',gT1:'تناوب دوري الأبطال',gS1:'عمق الفريق.',
     gT2:'الإصابات',gS2:'الغيابات المعلنة من مصدر البيانات (لا تغطي كل الدوريات).',
@@ -5810,7 +5816,7 @@ function analyze(){
     var _n=function(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');};
     var _t=_n(content), _ids=[];
     (window.matchPool||[]).forEach(function(m){ var a=_n(m.home), b=_n(m.away); if(a&&b&&_t.indexOf(a)>-1&&_t.indexOf(b)>-1) _ids.push(m.id); });
-    if(_ids.length){ window.selectedMatches=_ids.slice(0,5); analyzeFlux(); return; }
+    if(_ids.length){ window.selectedMatches=_ids.slice(0,10); analyzeFlux(); return; }
     showOut('<div class="zero-edge"><div class="zero-edge-title">'+t('matchNotFound')+'</div><div class="zero-edge-sub">'+tx('nIn')+'</div><button class="new-btn" onclick="resetOut()">↺ '+t('newAnalysis')+'</button></div>');
     return;
   }
@@ -5839,7 +5845,7 @@ function analyze(){
           if(f && _ids.indexOf(f.id)<0) _ids.push(f.id); else if(!f) _extra.push({home:x.home,away:x.away});
         });
         window._extraInsufficient=_extra;
-        window.selectedMatches=_ids.slice(0,5);
+        window.selectedMatches=_ids.slice(0,10);
         analyzeFlux();
         return;
       }
@@ -6508,6 +6514,44 @@ function cardShare(){
   };
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(cardSVG());
 }
+Object.assign(SCX,{
+"tOk":["Got it","Compris","Entendido","Percebi","Capito","Verstanden","فهمت"],
+"tDuelT":["MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE"],
+"tDuel1":["Pick the result of a match before the machine does.","Choisis le résultat d'un match avant la machine.","Elige el resultado de un partido antes que la máquina.","Escolhe o resultado de um jogo antes da máquina.","Scegli il risultato di una partita prima della macchina.","Tippe das Ergebnis eines Spiels, bevor es die Maschine tut.","اختر نتيجة مباراة قبل أن تفعل الآلة ذلك."],
+"tDuel2":["Lock your pick, then see hers. Real results decide who wins.","Verrouille ton choix, puis découvre le sien. Les vrais résultats désignent le vainqueur.","Bloquea tu elección y descubre la suya. Los resultados reales deciden quién gana.","Bloqueia a tua escolha e vê a dela. Os resultados reais decidem quem ganha.","Blocca la tua scelta, poi scopri la sua. I risultati reali decidono chi vince.","Bestätige deinen Tipp und sieh ihren. Echte Ergebnisse entscheiden.","ثبّت اختيارك ثم اكتشف اختيارها. النتائج الحقيقية تحسم الفائز."],
+"tDuel3":["No money, no stakes. Just you against the machine.","Pas d'argent, pas de mise. Toi contre la machine.","Sin dinero ni apuestas. Tú contra la máquina.","Sem dinheiro nem apostas. Tu contra a máquina.","Niente soldi né poste. Tu contro la macchina.","Kein Geld, kein Einsatz. Nur du gegen die Maschine.","بدون مال أو رهان. أنت ضد الآلة."],
+"tCardT":["YOUR PLAYER CARD","TA CARTE JOUEUR","TU CARTA DE JUGADOR","O TEU CARTÃO DE JOGADOR","LA TUA CARTA GIOCATORE","DEINE SPIELERKARTE","بطاقة لاعبك"],
+"tCard1":["Your rank, your streak and your score against the machine.","Ton rang, ta série et ton score contre la machine.","Tu rango, tu racha y tu marcador contra la máquina.","O teu rank, a tua série e o teu resultado contra a máquina.","Il tuo rango, la tua serie e il punteggio contro la macchina.","Dein Rang, deine Serie und dein Stand gegen die Maschine.","رتبتك وسلسلتك ونتيجتك ضد الآلة."],
+"tCard2":["It grows as your duels are settled.","Elle évolue à chaque duel réglé.","Evoluciona con cada duelo resuelto.","Evolui a cada duelo resolvido.","Cresce a ogni duello concluso.","Sie wächst mit jedem entschiedenen Duell.","تتطور مع كل مواجهة تُحسم."],
+"tCard3":["Share it with your friends.","Partage-la avec tes amis.","Compártela con tus amigos.","Partilha-a com os teus amigos.","Condividila con i tuoi amici.","Teile sie mit deinen Freunden.","شاركها مع أصدقائك."]
+});
+Object.assign(SCX,{
+"tDT":["DOUBLE CHANCE","DOUBLE CHANCE","DOBLE OPORTUNIDAD","DUPLA CHANCE","DOPPIA CHANCE","DOPPELTE CHANCE","فرصة مزدوجة"],
+"tD1":["Cover two results at once: 1X, 12 or X2.","Couvre deux résultats à la fois : 1X, 12 ou X2.","Cubre dos resultados a la vez: 1X, 12 o X2.","Cobre dois resultados de uma vez: 1X, 12 ou X2.","Copri due risultati insieme: 1X, 12 o X2.","Decke zwei Ergebnisse ab: 1X, 12 oder X2.","غطِّ نتيجتين معًا: 1X أو 12 أو X2."],
+"tD2":["The machine also plays two results, so the duel stays fair.","La machine joue aussi deux résultats, le duel reste équitable.","La máquina también juega dos resultados, el duelo sigue siendo justo.","A máquina também joga dois resultados, o duelo continua justo.","Anche la macchina gioca due risultati, il duello resta equo.","Auch die Maschine tippt zwei Ergebnisse, das Duell bleibt fair.","الآلة تلعب نتيجتين أيضًا، فتبقى المواجهة عادلة."],
+"tD3":["Double chance has its own score, apart from the simple one.","La double chance a son propre score, séparé du simple.","La doble oportunidad tiene su propio marcador, aparte del simple.","A dupla chance tem a sua própria pontuação, separada da simples.","La doppia chance ha un punteggio proprio, separato dal semplice.","Die doppelte Chance hat einen eigenen Stand, getrennt vom einfachen.","للفرصة المزدوجة نتيجة خاصة بها، منفصلة عن البسيطة."]
+});
+Object.assign(SCX,{"hMenu": ["How it works", "Comment ça marche", "Cómo funciona", "Como funciona", "Come funziona", "So funktioniert’s", "كيف يعمل"], "h1T": ["Analyse a match", "Analyser un match", "Analiza un partido", "Analisar um jogo", "Analizza una partita", "Ein Spiel analysieren", "حلّل مباراة"], "h1B": ["Pick a match and the app estimates the outcome from real data. When data is missing, it says “Insufficient data” instead of guessing.", "Choisis un match : l’app estime le résultat à partir de données réelles. Quand les données manquent, elle affiche « Données insuffisantes » au lieu de deviner.", "Elige un partido: la app estima el resultado con datos reales. Si faltan datos, muestra «Datos insuficientes» en vez de adivinar.", "Escolhe um jogo: a app estima o resultado com dados reais. Quando faltam dados, mostra «Dados insuficientes» em vez de adivinhar.", "Scegli una partita: l’app stima il risultato con dati reali. Se mancano i dati, mostra «Dati insufficienti» invece di tirare a indovinare.", "Wähle ein Spiel: Die App schätzt das Ergebnis mit echten Daten. Fehlen Daten, zeigt sie „Unzureichende Daten“ statt zu raten.", "اختر مباراة، ويقدّر التطبيق النتيجة من بيانات حقيقية. إذا نقصت البيانات يعرض «بيانات غير كافية» بدل التخمين."], "h2T": ["Man vs Machine", "Man vs Machine", "Man vs Machine", "Man vs Machine", "Man vs Machine", "Man vs Machine", "Man vs Machine"], "h2B": ["Before a match, pick the result (1, X, 2 or a double chance) and confirm. Then see the machine’s pick. Your score appears after 30 settled duels. No money involved.", "Avant le match, choisis le résultat (1, X, 2 ou double chance) et valide. Tu vois ensuite le choix de la machine. Ton score apparaît après 30 duels réglés. Aucun argent en jeu.", "Antes del partido, elige el resultado (1, X, 2 o doble oportunidad) y confirma. Luego ves la elección de la máquina. Tu puntuación aparece tras 30 duelos resueltos. Sin dinero de por medio.", "Antes do jogo, escolhe o resultado (1, X, 2 ou dupla hipótese) e confirma. Depois vês a escolha da máquina. A tua pontuação aparece após 30 duelos decididos. Sem dinheiro envolvido.", "Prima della partita scegli il risultato (1, X, 2 o doppia chance) e conferma. Poi vedi la scelta della macchina. Il punteggio appare dopo 30 duelli conclusi. Nessun denaro in gioco.", "Wähle vor dem Spiel das Ergebnis (1, X, 2 oder Doppelte Chance) und bestätige. Danach siehst du den Tipp der Maschine. Dein Score erscheint nach 30 entschiedenen Duellen. Kein Geld im Spiel.", "قبل المباراة اختر النتيجة (1 أو X أو 2 أو الفرصة المزدوجة) وأكّد اختيارك. بعدها ترى اختيار الآلة. تظهر نتيجتك بعد 30 مواجهة محسومة. لا أموال في اللعبة."], "h3T": ["Player card", "Carte joueur", "Tarjeta de jugador", "Cartão de jogador", "Carta giocatore", "Spielerkarte", "بطاقة اللاعب"], "h3B": ["Your points, rank and streak in one card you can share as an image. Stats count from 30 settled duels.", "Tes points, ton rang et ta série sur une carte que tu peux partager en image. Les stats comptent à partir de 30 duels réglés.", "Tus puntos, rango y racha en una tarjeta que puedes compartir como imagen. Las estadísticas cuentan desde 30 duelos resueltos.", "Os teus pontos, nível e sequência num cartão que podes partilhar como imagem. As estatísticas contam a partir de 30 duelos decididos.", "I tuoi punti, il rango e la serie in una carta da condividere come immagine. Le statistiche contano da 30 duelli conclusi.", "Deine Punkte, dein Rang und deine Serie auf einer Karte, die du als Bild teilen kannst. Die Statistiken zählen ab 30 entschiedenen Duellen.", "نقاطك ورتبتك وسلسلة انتصاراتك في بطاقة يمكنك مشاركتها كصورة. تُحتسب الإحصاءات بعد 30 مواجهة محسومة."]});
+function helpIco(n){
+  var a='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">';
+  if(n==1) return a+'<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/></svg>';
+  if(n==2) return a+'<path d="M13 2L5 14h6l-2 8 9-13h-6z"/></svg>';
+  return a+'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h5"/><circle cx="15" cy="16" r="1.4"/></svg>';
+}
+function helpLbl(){
+  var b=document.getElementById('pHelpLbl'); if(b) b.textContent=tx('hMenu');
+  var t=document.getElementById('helpTitle'); if(t) t.textContent=tx('hMenu').toUpperCase();
+}
+function openHelp(){
+  helpLbl();
+  var h='';
+  for(var i=1;i<=3;i++) h+='<div class="help-card"><div class="help-ico">'+helpIco(i)+'</div><div><div class="help-t">'+tx('h'+i+'T')+'</div><div class="help-p">'+tx('h'+i+'B')+'</div></div></div>';
+  document.getElementById('helpBody').innerHTML=h;
+  openSheet('helpModal');
+}
+(function(){ var _al=applyLang2; applyLang2=function(){ var r=_al.apply(this,arguments); try{helpLbl();}catch(e){} return r; }; })();
+try{helpLbl();}catch(e){}
+Object.assign(SCX,{"xAbs": ["Match not in today's list", "Match absent de la liste du jour", "Partido ausente de la lista de hoy", "Jogo ausente da lista de hoje", "Partita assente dalla lista di oggi", "Spiel nicht in der heutigen Liste", "المباراة غير موجودة في قائمة اليوم"]});
 function duelLoad(){try{return JSON.parse(localStorage.getItem('sc_duel')||'[]');}catch(e){return [];}}
 function duelKey(h,a,ko){return (h+'|'+a+'|'+String(ko||'').slice(0,10)).toLowerCase();}
 function duelMachine(d){
@@ -6554,6 +6598,7 @@ function duelPick(k,p){
     ds.unshift({k:k,home:pool.home,away:pool.away,ko:pool.dateUTC||null,pick:p,comp:pool.competition||'',poolId:pool.id||null});
   }
   localStorage.setItem('sc_duel',JSON.stringify(ds.slice(0,200))); openDuel(true);
+  
 }
 function duelLock(k){
   var ds=duelLoad();
@@ -7139,6 +7184,7 @@ window.onerror=function(msg,src,line){console.error('ERR:',msg,line);};
               <button class="avatar-opt" onclick="selectAvatar('coach_05')"><svg width="19" height="19" viewBox="0 0 24 24"><path d="M12 2c2 3 1 5-.5 6.5C10 10 9 12 10.5 14c-2-.5-3.5-2.5-3-5C6 11 5 14 6.5 17a6.5 6.5 0 0011 0c1.8-3.2.5-6-1-8-.5 2-1.5 3-2.5 2 1-2.5 0-6.5-2-9z" fill="currentColor"/></svg></button>
             </div>
           </div>
+          <button class="help-btn" onclick="openHelp()" id="pHelpLbl">How it works</button>
           <button class="signout-btn" onclick="handleSignOut()" id="pSignOutLbl">Sign out</button>
         </div>
       </div>
@@ -7156,5 +7202,15 @@ window.onerror=function(msg,src,line){console.error('ERR:',msg,line);};
           <div class="bt-results" id="btResults"></div>
         </div>
       </div>
+<div class="overlay" id="helpModal" onclick="if(event.target===this)closeSheet('helpModal')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr">
+      <div class="sheet-title" id="helpTitle">HOW IT WORKS</div>
+      <button class="sheet-close" onclick="closeSheet('helpModal')"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+    </div>
+    <div class="sheet-body" id="helpBody"></div>
+  </div>
+</div>
 </body>
 </html>
