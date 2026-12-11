@@ -826,6 +826,23 @@ textarea::placeholder,input[type=text]::placeholder{color:var(--text3)}
 }
 .zero-edge-sub b{color:var(--gold)}
 
+
+/* ── FICHE DONNEES REELLES (hors football) ── */
+.sf-card{background:var(--s1);border:1px solid var(--b1);border-radius:14px;padding:16px 16px 12px;margin-bottom:12px;animation:fadeUp .4s ease both}
+.sf-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.sf-comp{font-family:'DM Sans',sans-serif;font-size:10px;letter-spacing:1px;color:var(--text3);text-transform:uppercase}
+.sf-badge{font-family:'DM Sans',sans-serif;font-size:9px;letter-spacing:1.4px;color:var(--gold2);border:1px solid var(--b2);border-radius:20px;padding:3px 8px;white-space:nowrap}
+.sf-teams{display:flex;gap:8px;align-items:center;justify-content:center;margin:6px 0 12px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);text-align:center;flex-wrap:wrap}
+.sf-teams span{color:var(--text3)}
+.sf-when{text-align:center;margin:-6px 0 10px;font-family:'DM Sans',sans-serif;font-size:11px;color:var(--text3)}
+.sf-row{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--b1);font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text)}
+.sf-h{text-align:left;font-variant-numeric:tabular-nums}
+.sf-a{text-align:right;font-variant-numeric:tabular-nums}
+.sf-l{text-align:center;font-size:10px;letter-spacing:.6px;color:var(--text3);text-transform:uppercase}
+.sf-single{grid-template-columns:1fr 1.8fr}
+.sf-single .sf-l{text-align:left}
+.sf-v{text-align:right;color:var(--gold2)}
+.sf-foot{margin-top:8px;font-family:'DM Sans',sans-serif;font-size:10px;color:var(--text3);text-align:center;line-height:1.6}
 /* ── LECTURE — surface éditoriale ── */
 .lecture-view{animation:fadeUp .4s ease both}
 .lecture-hdr{margin-bottom:22px}
@@ -2754,19 +2771,13 @@ function populateMatchPool(matches) {
     if (seen[key]) return;
     seen[key] = true;
 
-    // Heure Paris depuis UTC
+    // Heure locale de l'utilisateur (fuseau de son appareil) depuis UTC
     var timeStr = '';
     var dateLabel = '';
     if (m.dateUTC) {
       var d = new Date(m.dateUTC);
-      timeStr = d.toLocaleTimeString('fr-FR', {
-        hour: '2-digit', minute: '2-digit',
-        timeZone: 'Europe/Paris', hour12: false
-      });
-      dateLabel = d.toLocaleDateString('fr-FR', {
-        day: '2-digit', month: '2-digit',
-        timeZone: 'Europe/Paris'
-      });
+      timeStr = d.toLocaleTimeString(sc_loc(), {hour: '2-digit', minute: '2-digit'});
+      dateLabel = d.toLocaleDateString(sc_loc(), {day: '2-digit', month: '2-digit'});
     }
 
     var sportColors = {
@@ -3655,8 +3666,8 @@ function analyzeFlux() {
     var units = conf >= 90 ? 5 : conf >= 80 ? 4 : conf >= 70 ? 3 : conf >= 60 ? 2 : conf >= 52 ? 1 : 0;
     var dt = m.dateUTC ? new Date(m.dateUTC) : null, md = null, mt = null;
     if (dt && !isNaN(dt.getTime())) {
-      md = dt.toLocaleDateString('fr-FR', {timeZone:'Europe/Paris'});
-      mt = dt.toLocaleTimeString('fr-FR', {timeZone:'Europe/Paris', hour:'2-digit', minute:'2-digit'});
+      md = dt.toLocaleDateString(sc_loc());
+      mt = dt.toLocaleTimeString(sc_loc(), {hour:'2-digit', minute:'2-digit'});
     }
     var x = d.data || {}, facts = [];
     if (x.homeRank && x.awayRank) facts.push(tx('pTab') + ' #' + x.homeRank + ' – #' + x.awayRank);
@@ -3693,10 +3704,16 @@ function analyzeFlux() {
     picked = picked.slice(0, 10);
     var _extra = window._extraInsufficient || []; window._extraInsufficient = null;
     if (!picked.length && !_extra.length) { showOut('<div class="err-box">' + t('errNoMatches') + '</div>'); return Promise.resolve(); }
-    var okM = [], bad = [];
+    var okM = [], bad = [], factsOk = [];
     _extra.forEach(function(x){ bad.push({m:x, why:tx('xAbs')}); });
     return picked.reduce(function(chain, m) {
       return chain.then(function() {
+        if (m.sportId && m.sportId !== 'foot') {
+          return callSportFacts(m).then(function(d) {
+            if (d && !d.insufficient && d.facts && d.facts.length) factsOk.push({m:m, d:d});
+            else bad.push({m:m, why:sfWhy(d)});
+          });
+        }
         return callAnalyzeMatch([m], null).then(function(d) {
           if (!d || d.insufficient || !d.result || !d.result.final_probability) {
             if (d && d.missing) console.log('[flux] donnees insuffisantes:', m.home, m.away, d.missing.join(', '));
@@ -3711,6 +3728,7 @@ function analyzeFlux() {
         try { saveHistFlux(okM, p); } catch (e) { console.log('[hist]', e.message); }
         html += renderResults(p);
       }
+      factsOk.forEach(function(f) { html += factsCard(f.m, f.d); });
       bad.forEach(function(b) {
         var m = b.m;
         html += '<div class="zero-edge"><div class="zero-edge-title">' + txt[0] + '</div>' +
@@ -4957,6 +4975,41 @@ function updateGoBtn() {
 
 // ── /analyze-match — Moteur engine.js côté backend ──────────────
 // Utilisé pour les matchs du flux TODAY (données structurées disponibles)
+
+// ── Hors football : fiche de DONNEES REELLES (aucune IA, aucun pourcentage) ──
+async function callSportFacts(m) {
+  try {
+    var ctrl = new AbortController();
+    setTimeout(function(){ ctrl.abort(); }, 30000);
+    var r = await fetch(BACKEND + '/sport-facts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, signal: ctrl.signal,
+      body: JSON.stringify({ sport: m.sportId, home: m.home, away: m.away, competition: m.competition || '', dateUTC: m.dateUTC || '', leagueId: m.leagueId || 0 })
+    });
+    if (!r.ok) return { insufficient: true, missing: ['source_error'] };
+    return await r.json();
+  } catch (e) { return { insufficient: true, missing: ['source_error'] }; }
+}
+function sfWhy(d) {
+  var c = d && d.missing && d.missing[0];
+  return (c && SCX['xm_' + c]) ? tx('xm_' + c) : tx('xm_default');
+}
+function sc_loc(){ return ({en:'en-US',fr:'fr-FR',es:'es-ES',pt:'pt-PT',it:'it-IT',de:'de-DE',ar:'ar'})[(typeof lang!=='undefined'?lang:'en')] || 'en-US'; }
+function sfWhen(m) {
+  var d = m.dateUTC ? new Date(m.dateUTC) : null;
+  if (!d || isNaN(d.getTime())) return '';
+  var txt = d.toLocaleString(sc_loc(), {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  return '<div class="sf-when">' + esc(txt) + '</div>';
+}
+function factsCard(m, d) {
+  var rows = (d.facts || []).map(function(f) {
+    var lbl = SCX['sf_' + f.k] ? tx('sf_' + f.k) : '';
+    if (f.single) return '<div class="sf-row sf-single"><span class="sf-l">' + esc(lbl) + '</span><span class="sf-v">' + esc(f.v) + '</span></div>';
+    return '<div class="sf-row"><span class="sf-h">' + esc(f.h) + '</span><span class="sf-l">' + esc(lbl) + '</span><span class="sf-a">' + esc(f.a) + '</span></div>';
+  }).join('');
+  return '<div class="sf-card"><div class="sf-top"><span class="sf-comp">' + esc(m.competition || '') + '</span><span class="sf-badge">' + tx('sfBadge') + '</span></div>' +
+    '<div class="sf-teams"><b>' + esc(m.home) + '</b><span>–</span><b>' + esc(m.away) + '</b></div>' + sfWhen(m) + rows +
+    '<div class="sf-foot">' + tx('sfNote') + (d.source ? ' · ' + esc(d.source) : '') + '</div></div>';
+}
 async function callAnalyzeMatch(matches, oddsVal) {
   if (!matches || !matches.length) return null;
 
@@ -5922,6 +5975,9 @@ function analyzeLive(){
   var h=document.getElementById('homeTeam').value.trim();
   var a=document.getElementById('awayTeam').value.trim();
   if(!h||!a){showOut('<div class="err-box">'+t('errNoTeams')+'</div>');return;}
+  // Aucune donnee reelle en direct : on n'affiche aucun pourcentage devine par l'IA.
+  showOut('<div class="zero-edge"><div class="zero-edge-title">'+tx('lvIT')+'</div><div class="zero-edge-sub"><b>'+esc(h)+' – '+esc(a)+'</b><br>'+tx('lvIB')+'</div></div><button class="reset-btn" onclick="resetOut()">'+t('newAnalysis')+'</button>');
+  return;
   var btn=document.getElementById('liveBtn');
   if(btn){btn.disabled=true;btn.innerHTML='<div class="live-dot"></div> '+t('analyzing');}
   showOut(thinkingHTML(true));
@@ -6552,6 +6608,7 @@ function openHelp(){
 (function(){ var _al=applyLang2; applyLang2=function(){ var r=_al.apply(this,arguments); try{helpLbl();}catch(e){} return r; }; })();
 try{helpLbl();}catch(e){}
 Object.assign(SCX,{"xAbs": ["Match not in today's list", "Match absent de la liste du jour", "Partido ausente de la lista de hoy", "Jogo ausente da lista de hoje", "Partita assente dalla lista di oggi", "Spiel nicht in der heutigen Liste", "المباراة غير موجودة في قائمة اليوم"]});
+Object.assign(SCX,{"sfBadge": ["REAL DATA", "DONNÉES RÉELLES", "DATOS REALES", "DADOS REAIS", "DATI REALI", "ECHTE DATEN", "بيانات حقيقية"], "sfNote": ["No percentage until measured on 30+ matches", "Aucun pourcentage tant que ce n'est pas mesuré sur 30+ matchs", "Sin porcentaje hasta medirlo en más de 30 partidos", "Sem percentagem até ser medido em mais de 30 jogos", "Nessuna percentuale finché non è misurato su oltre 30 partite", "Kein Prozentwert, bis über 30 Spiele gemessen sind", "لا نسبة قبل القياس على أكثر من 30 مباراة"], "sf_rec": ["Record", "Bilan", "Balance", "Campanha", "Bilancio", "Bilanz", "السجل"], "sf_split": ["Home / Away record", "Domicile / Extérieur", "Local / Visitante", "Casa / Fora", "Casa / Trasferta", "Heim / Auswärts", "على الأرض / خارجها"], "sf_l10": ["Last 10", "10 derniers", "Últimos 10", "Últimos 10", "Ultime 10", "Letzte 10", "آخر 10"], "sf_streak": ["Streak", "Série", "Racha", "Sequência", "Serie", "Serie", "السلسلة"], "sf_pf": ["Points scored / game", "Points marqués / match", "Puntos a favor / partido", "Pontos marcados / jogo", "Punti fatti / partita", "Punkte pro Spiel", "النقاط المسجلة / مباراة"], "sf_pa": ["Points allowed / game", "Points encaissés / match", "Puntos en contra / partido", "Pontos sofridos / jogo", "Punti subiti / partita", "Gegenpunkte pro Spiel", "النقاط المستقبلة / مباراة"], "sf_gf": ["Goals scored / game", "Buts marqués / match", "Goles a favor / partido", "Golos marcados / jogo", "Gol fatti / partita", "Tore pro Spiel", "الأهداف المسجلة / مباراة"], "sf_ga": ["Goals allowed / game", "Buts encaissés / match", "Goles en contra / partido", "Golos sofridos / jogo", "Gol subiti / partita", "Gegentore pro Spiel", "الأهداف المستقبلة / مباراة"], "sf_odds": ["Market line", "Cote du marché", "Cuota del mercado", "Odd do mercado", "Quota di mercato", "Marktquote", "سعر السوق"], "sf_wrank": ["World ranking", "Classement mondial", "Ranking mundial", "Ranking mundial", "Ranking mondiale", "Weltrangliste", "التصنيف العالمي"], "sf_pos": ["Standings position", "Place au classement", "Puesto en la clasificación", "Posição na classificação", "Posizione in classifica", "Tabellenplatz", "المركز في الترتيب"], "sf_pl": ["Games played", "Matchs joués", "Partidos jugados", "Jogos disputados", "Partite giocate", "Spiele", "المباريات الملعوبة"], "sf_form": ["Form", "Forme", "Forma", "Forma", "Forma", "Form", "الأداء الأخير"], "xm_team_not_found": ["Teams not found in the data source", "Équipes introuvables dans la source de données", "Equipos no encontrados en la fuente de datos", "Equipas não encontradas na fonte de dados", "Squadre non trovate nella fonte dati", "Teams in der Datenquelle nicht gefunden", "لم يتم العثور على الفريقين في مصدر البيانات"], "xm_no_standings": ["No standings available for this competition", "Pas de classement disponible pour cette compétition", "Sin clasificación disponible para esta competición", "Sem classificação disponível para esta competição", "Nessuna classifica disponibile per questa competizione", "Keine Tabelle für diesen Wettbewerb verfügbar", "لا يتوفر ترتيب لهذه المسابقة"], "xm_source_error": ["Data source unavailable right now", "Source de données indisponible pour le moment", "Fuente de datos no disponible ahora", "Fonte de dados indisponível neste momento", "Fonte dati non disponibile al momento", "Datenquelle derzeit nicht verfügbar", "مصدر البيانات غير متاح حالياً"], "xm_default": ["No real data for this sport yet", "Pas encore de données réelles pour ce sport", "Aún no hay datos reales para este deporte", "Ainda não há dados reais para este desporto", "Ancora nessun dato reale per questo sport", "Noch keine echten Daten für diese Sportart", "لا توجد بيانات حقيقية لهذه الرياضة بعد"], "lvIT": ["INSUFFICIENT DATA", "DONNÉES INSUFFISANTES", "DATOS INSUFICIENTES", "DADOS INSUFICIENTES", "DATI INSUFFICIENTI", "NICHT GENUG DATEN", "بيانات غير كافية"], "lvIB": ["Half-time mode has no real live data yet. No percentage is shown rather than a guessed one.", "Le mode mi-temps n'a pas encore de données réelles en direct. Aucun pourcentage plutôt qu'un pourcentage deviné.", "El modo descanso aún no tiene datos reales en directo. Ningún porcentaje antes que uno inventado.", "O modo intervalo ainda não tem dados reais em direto. Nenhuma percentagem em vez de uma adivinhada.", "La modalità intervallo non ha ancora dati reali in diretta. Nessuna percentuale piuttosto che una inventata.", "Der Halbzeit-Modus hat noch keine echten Live-Daten. Lieber kein Prozentwert als ein erfundener.", "وضع الاستراحة لا يملك بعد بيانات حقيقية مباشرة. لا نسبة أفضل من نسبة مخمّنة."]});
 function duelLoad(){try{return JSON.parse(localStorage.getItem('sc_duel')||'[]');}catch(e){return [];}}
 function duelKey(h,a,ko){return (h+'|'+a+'|'+String(ko||'').slice(0,10)).toLowerCase();}
 function duelMachine(d){
