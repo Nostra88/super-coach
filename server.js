@@ -2291,14 +2291,24 @@ app.get('/fixtures', async (req, res) => {
       const sports = ['foot', 'basket', 'tennis', 'hockey', 'baseball', 'rugby'];
       const yestParis = new Date(now.getTime() - 24*3600*1000)
         .toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+      // Les matchs nord-américains (NBA, NHL, MLB) de la soirée US sont datés du lendemain en UTC
+      // (ex. 19 h à New York = 00 h UTC) : une requête sur la seule date du jour de Paris les manque.
+      // On ajoute donc la date de demain, mais seulement pour les matchs qui commencent dans les 20 h.
+      const tomParis = new Date(now.getTime() + 24*3600*1000)
+        .toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+      const soon = m => { const t = new Date(m.dateUTC).getTime(); return t && t > now.getTime() - 3*3600*1000 && t - now.getTime() < 20*3600*1000; };
+      const NEXT_DAY_SPORTS = ['basket', 'hockey', 'baseball'];
       const results = await Promise.allSettled(
         sports.flatMap(s => s === 'tennis'
           ? [fetchAPISports(s, dateParis), fetchAPISports(s, yestParis)]
-          : [fetchAPISports(s, dateParis)])
+          : NEXT_DAY_SPORTS.includes(s)
+            ? [fetchAPISports(s, dateParis), fetchAPISports(s, tomParis).then(r => r.filter(soon))]
+            : [fetchAPISports(s, dateParis)])
       );
       results.forEach(r => {
         if (r.status === 'fulfilled') allMatches = allMatches.concat(r.value);
       });
+      { const seen = new Set(); allMatches = allMatches.filter(m => { const k = m.id + '|' + m.dateUTC; if (seen.has(k)) return false; seen.add(k); return true; }); }
       console.log(`[FIXTURES] API-Sports: ${allMatches.length} matchs`);
     }
 
