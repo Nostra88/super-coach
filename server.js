@@ -1349,7 +1349,7 @@ app.get('/stats', async (req, res) => {
   });
 });
 
-app.post('/outcome', async (req, res) => {
+app.post('/outcome', rateLimit, async (req, res) => {
   const {id,result,correct}=req.body;
   if (!id||result===undefined||correct===undefined) return res.status(400).json({error:'Params manquants'});
   await updateOutcome(id,result,correct);
@@ -1669,6 +1669,241 @@ app.get('/user/me', async (req, res) => {
     res.json({ success: true, user: data[0] || null });
   } catch(e) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+// ── /sport-facts — fiche de DONNEES REELLES hors football ─────────────────────
+// Aucune IA, aucun pourcentage : on relaie uniquement des chiffres lus chez ESPN / API-Sports.
+// Si une donnee manque, la ligne est omise ; si rien n'est trouve -> insufficient.
+const SF_CACHE = new Map();
+function sfCacheGet(k) { const e = SF_CACHE.get(k); return e && Date.now() - e.t < e.ttl ? e.v : undefined; }
+function sfCacheSet(k, v, ttl) { SF_CACHE.set(k, { t: Date.now(), ttl, v }); if (SF_CACHE.size > 300) SF_CACHE.delete(SF_CACHE.keys().next().value); }
+const sfNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+function sfWords(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+function sfSameTeam(a, b) {
+  const x = sfNorm(a), y = sfNorm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x))) return true;
+  const wa = sfWords(a), wb = sfWords(b);
+  const la = wa[wa.length - 1] || '', lb = wb[wb.length - 1] || '';
+  return la.length >= 5 && la === lb;
+}
+function sfSamePlayer(a, b) {
+  const x = sfNorm(a), y = sfNorm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const big = w => w.slice().sort((p, q) => q.length - p.length)[0] || '';
+  const ba = big(sfWords(a)), bb = big(sfWords(b));
+  return ba.length >= 4 && ba === bb;
+}
+async function sfJson(url, headers, ms) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), ms || 8000);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, headers: Object.assign({ 'User-Agent': 'SUPERCOACH/9.0', 'Accept': 'application/json' }, headers || {}) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+function sfEspnPath(sport, competition) {
+  const c = String(competition || '').trim();
+  if (sport === 'basket' && /^(nba\b|national basketball)/i.test(c) && !/g.?league|summer|wnba/i.test(c)) return 'basketball/nba';
+  if (sport === 'hockey' && /\bnhl\b/i.test(c)) return 'hockey/nhl';
+  if (sport === 'baseball' && /\bmlb\b|major league baseball/i.test(c)) return 'baseball/mlb';
+  if (sport === 'nfl') return 'football/nfl';
+  return null;
+}
+async function sfEspnStandings(path) {
+  const key = 'st|' + path; const c = sfCacheGet(key); if (c) return c;
+  const j = await sfJson('https://site.api.espn.com/apis/v2/sports/' + path + '/standings');
+  const entries = [];
+  const walk = n => { if (!n || typeof n !== 'object') return; if (n.standings && Array.isArray(n.standings.entries)) entries.push(...n.standings.entries); (n.children || []).forEach(walk); };
+  walk(j);
+  sfCacheSet(key, entries, 10 * 60 * 1000);
+  return entries;
+}
+async function sfEspnBoard(path, dateUTC) {
+  const t = new Date(dateUTC || Date.now());
+  const d = isNaN(t.getTime()) ? new Date() : t;
+  const out = [];
+  for (const off of [0, -1, 1]) { // le soir americain tombe parfois sur la veille ou le lendemain
+    const dd = new Date(d.getTime() + off * 24 * 3600 * 1000);
+    const ymd = dd.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
+    const key = 'sb|' + path + '|' + ymd; let ev = sfCacheGet(key);
+    if (!ev) {
+      try { const j = await sfJson('https://site.api.espn.com/apis/site/v2/sports/' + path + '/scoreboard?dates=' + ymd); ev = j.events || []; sfCacheSet(key, ev, 5 * 60 * 1000); }
+      catch (e) { ev = []; }
+    }
+    out.push(...ev);
+    if (out.length && off === 0) { /* on continue : le match peut etre sur un autre jour */ }
+  }
+  return out;
+}
+function sfStat(entry, names) {
+  const want = names.map(n => String(n).toLowerCase());
+  return (entry.stats || []).find(s => [s.name, s.displayName, s.shortDisplayName, s.abbreviation, s.type].some(v => v && want.includes(String(v).toLowerCase()))) || null;
+}
+const sfVal = s => (s && s.value != null && isFinite(Number(s.value))) ? Number(s.value) : null;
+const sfTxt = s => s ? String(s.displayValue != null && s.displayValue !== '' ? s.displayValue : (s.summary || '')) : '';
+function sfRecordFromBoard(comp) {
+  const rec = {};
+  (comp.records || []).forEach(r => {
+    const n = String(r.name || r.type || '').toLowerCase();
+    if (/overall|total/.test(n) || n === 'total') rec.overall = r.summary;
+    else if (/^home/.test(n)) rec.home = r.summary;
+    else if (/^(road|away)/.test(n)) rec.road = r.summary;
+  });
+  return rec;
+}
+function sfAdd(facts, k, h, a) { if ((h != null && h !== '') || (a != null && a !== '')) facts.push({ k, h: h == null || h === '' ? '—' : String(h), a: a == null || a === '' ? '—' : String(a) }); }
+const sfPerGame = (total, gp) => (total != null && gp) ? (Math.round(total / gp * 10) / 10) : null;
+
+async function sfEspnTeam(path, home, away, dateUTC) {
+  const facts = []; let ok = false;
+  let sh = null, sa = null, board = null;
+  try {
+    const st = await sfEspnStandings(path);
+    const find = nm => st.find(e => sfSameTeam(nm, e.team && (e.team.displayName || e.team.name)) || sfSameTeam(nm, e.team && e.team.location + ' ' + e.team.name));
+    sh = find(home) || null; sa = find(away) || null;
+  } catch (e) { /* le tableau d'affichage (scoreboard) peut suffire */ }
+  try {
+    const evs = await sfEspnBoard(path, dateUTC);
+    // Series MLB / NBA : les memes equipes peuvent jouer a 24 h d'ecart. On ne garde que la
+    // rencontre dont le coup d'envoi est a moins de 8 h de celui de la liste (jamais un autre jour).
+    const want = new Date(dateUTC || '').getTime();
+    const cands = evs.filter(ev => {
+      const cs = (ev.competitions && ev.competitions[0] && ev.competitions[0].competitors) || [];
+      const nm = c => c.team && (c.team.displayName || c.team.name);
+      return cs.some(c => sfSameTeam(home, nm(c))) && cs.some(c => sfSameTeam(away, nm(c)));
+    }).map(ev => ({ ev, dt: Math.abs(new Date(ev.date || '').getTime() - want) }))
+      .filter(x => want && isFinite(x.dt) && x.dt < 8 * 3600 * 1000)
+      .sort((x, y) => x.dt - y.dt);
+    board = cands.length ? cands[0].ev : null;
+  } catch (e) { /* ignore */ }
+  const bcomp = board && board.competitions && board.competitions[0];
+  const bh = bcomp && (bcomp.competitors || []).find(c => c.homeAway === 'home');
+  const ba = bcomp && (bcomp.competitors || []).find(c => c.homeAway === 'away');
+  const rh = bh ? sfRecordFromBoard(bh) : {}, ra = ba ? sfRecordFromBoard(ba) : {};
+  const gpOf = e => { const w = sfVal(sfStat(e, ['wins'])), l = sfVal(sfStat(e, ['losses'])), o = sfVal(sfStat(e, ['otLosses', 'overtimeLosses'])), t = sfVal(sfStat(e, ['ties'])); return (w == null || l == null) ? sfVal(sfStat(e, ['gamesPlayed'])) : w + l + (o || 0) + (t || 0); };
+  const recOf = e => { if (!e) return null; const o = sfStat(e, ['overall', 'total']); if (o && sfTxt(o) && /\d-\d/.test(sfTxt(o))) return sfTxt(o);
+    const w = sfVal(sfStat(e, ['wins'])), l = sfVal(sfStat(e, ['losses'])), ot = sfVal(sfStat(e, ['otLosses', 'overtimeLosses'])), t = sfVal(sfStat(e, ['ties']));
+    if (w == null || l == null) return null; return w + '-' + l + (ot != null ? '-' + ot : '') + (t ? '-' + t : ''); };
+  const splitOf = (e, names) => { const s = e && sfStat(e, names); const v = s && sfTxt(s); return v && /\d-\d/.test(v) ? v : null; };
+  sfAdd(facts, 'rec', recOf(sh) || rh.overall, recOf(sa) || ra.overall);
+  sfAdd(facts, 'split', splitOf(sh, ['home']) || rh.home, splitOf(sa, ['road', 'away']) || ra.road);
+  sfAdd(facts, 'l10', splitOf(sh, ['last ten games', 'lastTenGames', 'lasttengames', 'l10']), splitOf(sa, ['last ten games', 'lastTenGames', 'lasttengames', 'l10']));
+  const stk = e => { const s = e && sfStat(e, ['streak']); const v = s && sfTxt(s); return v || null; };
+  sfAdd(facts, 'streak', stk(sh), stk(sa));
+  const pf = e => { if (!e) return null; const a = sfVal(sfStat(e, ['avgPointsFor'])); if (a != null) return Math.round(a * 10) / 10; return sfPerGame(sfVal(sfStat(e, ['pointsFor'])), gpOf(e)); };
+  const pa = e => { if (!e) return null; const a = sfVal(sfStat(e, ['avgPointsAgainst'])); if (a != null) return Math.round(a * 10) / 10; return sfPerGame(sfVal(sfStat(e, ['pointsAgainst'])), gpOf(e)); };
+  const key = /hockey/.test(path) ? 'gf' : 'pf', key2 = /hockey/.test(path) ? 'ga' : 'pa';
+  sfAdd(facts, key, pf(sh), pf(sa));
+  sfAdd(facts, key2, pa(sh), pa(sa));
+  const odds = bcomp && bcomp.odds && bcomp.odds[0];
+  if (odds && (odds.details || odds.overUnder != null)) {
+    const parts = [];
+    if (odds.details) parts.push(String(odds.details));
+    if (odds.overUnder != null) parts.push('O/U ' + odds.overUnder);
+    const prov = odds.provider && odds.provider.name ? ' (' + odds.provider.name + ')' : '';
+    facts.push({ k: 'odds', single: true, v: parts.join(' · ') + prov });
+  }
+  ok = facts.some(f => f.k !== 'odds');
+  if (!ok && !facts.length) return { facts: [], why: (sh || sa || board) ? 'no_data' : 'team_not_found' };
+  return { facts, source: 'ESPN' };
+}
+
+async function sfTennis(home, away) {
+  const players = [];
+  for (const tour of ['atp', 'wta']) {
+    const key = 'tn|' + tour; let j = sfCacheGet(key);
+    if (!j) { try { j = await sfJson('https://site.api.espn.com/apis/site/v2/sports/tennis/' + tour + '/scoreboard', null, 12000); sfCacheSet(key, j, 10 * 60 * 1000); } catch (e) { j = null; } }
+    if (!j) continue;
+    const walk = n => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n.competitors)) n.competitors.forEach(c => {
+        const nm = c.athlete && (c.athlete.displayName || c.athlete.fullName);
+        const rk = c.curatedRank && c.curatedRank.current;
+        if (nm) players.push({ name: nm, rank: (rk != null && rk > 0 && rk < 9999) ? rk : null, tour });
+      });
+      Object.keys(n).forEach(k => { if (k !== 'competitors' && typeof n[k] === 'object') walk(n[k]); });
+    };
+    walk(j);
+  }
+  const f = nm => players.find(p => sfSamePlayer(nm, p.name));
+  const ph = f(home), pa2 = f(away);
+  if (!ph && !pa2) return { facts: [], why: 'team_not_found' };
+  const facts = [];
+  sfAdd(facts, 'wrank', ph && ph.rank, pa2 && pa2.rank);
+  if (!facts.length) return { facts: [], why: 'no_data' };
+  return { facts, source: 'ESPN' };
+}
+
+async function sfApiSportsStandings(sport, leagueId) {
+  const ep = APISPORTS_ENDPOINTS[sport];
+  if (!ep || !APISPORTS_KEY || !leagueId) return [];
+  const key = 'as|' + sport + '|' + leagueId; const c = sfCacheGet(key); if (c) return c;
+  const now = new Date(), y = now.getUTCFullYear(), s0 = (now.getUTCMonth() + 1) >= 7 ? y : y - 1;
+  const cands = Array.from(new Set([s0 + '-' + (s0 + 1), String(s0), String(y), (y - 1) + '-' + y])).slice(0, 4);
+  let rows = [];
+  for (const season of cands) {
+    try {
+      const j = await sfJson('https://' + ep.host + '/standings?league=' + leagueId + '&season=' + season, { 'x-apisports-key': APISPORTS_KEY });
+      const flat = []; (function w(n) { if (Array.isArray(n)) n.forEach(w); else if (n && n.team && n.team.name) flat.push(n); })(j.response || []);
+      if (flat.length) { rows = flat; break; }
+    } catch (e) { /* saison suivante */ }
+  }
+  sfCacheSet(key, rows, 6 * 3600 * 1000);
+  return rows;
+}
+async function sfApiSports(sport, leagueId, home, away) {
+  const rows = await sfApiSportsStandings(sport, leagueId);
+  if (!rows.length) return { facts: [], why: 'no_standings' };
+  const find = nm => rows.find(r => sfSameTeam(nm, r.team.name));
+  const rh = find(home), ra = find(away);
+  if (!rh && !ra) return { facts: [], why: 'team_not_found' };
+  const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
+  const g = r => (r && r.games) || {};
+  const cnt = o => (o && typeof o === 'object') ? num(o.total) : num(o);
+  const rec = r => { if (!r) return null; const w = cnt(g(r).win), l = cnt(g(r).lose), d = cnt(g(r).draw); if (w == null || l == null) return null; return w + (d != null ? '-' + d : '') + '-' + l; };
+  const played = r => r ? num(g(r).played) : null;
+  const pfv = r => r ? num((r.points && r.points.for) != null ? r.points.for : (r.goals && r.goals.for)) : null;
+  const pav = r => r ? num((r.points && r.points.against) != null ? r.points.against : (r.goals && r.goals.against)) : null;
+  const facts = [];
+  sfAdd(facts, 'pos', rh && num(rh.position), ra && num(ra.position));
+  sfAdd(facts, 'pl', played(rh), played(ra));
+  sfAdd(facts, 'rec', rec(rh), rec(ra));
+  sfAdd(facts, sport === 'hockey' ? 'gf' : 'pf', sfPerGame(pfv(rh), played(rh)), sfPerGame(pfv(ra), played(ra)));
+  sfAdd(facts, sport === 'hockey' ? 'ga' : 'pa', sfPerGame(pav(rh), played(rh)), sfPerGame(pav(ra), played(ra)));
+  sfAdd(facts, 'form', rh && rh.form, ra && ra.form);
+  if (!facts.length) return { facts: [], why: 'no_data' };
+  return { facts, source: 'API-Sports' };
+}
+
+app.post('/sport-facts', rateLimit, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const sport = String(b.sport || '').toLowerCase();
+    const home = String(b.home || '').slice(0, 80), away = String(b.away || '').slice(0, 80);
+    if (!home || !away || !sport) return res.json({ success: true, insufficient: true, missing: ['no_data'] });
+    let out = null;
+    if (sport === 'tennis') out = await sfTennis(home, away);
+    else {
+      const path = sfEspnPath(sport, b.competition);
+      if (path) out = await sfEspnTeam(path, home, away, b.dateUTC);
+      if ((!out || !out.facts.length) && ['basket', 'hockey', 'rugby', 'baseball'].includes(sport) && Number(b.leagueId) > 0) {
+        const o2 = await sfApiSports(sport, Number(b.leagueId), home, away);
+        out = (o2 && o2.facts.length) ? o2 : (out || o2);
+      }
+    }
+    if (!out || !out.facts.length) {
+      console.log('[/sport-facts] insuffisant:', sport, home, '-', away, '->', (out && out.why) || 'no_source');
+      return res.json({ success: true, insufficient: true, missing: [(out && out.why) || 'no_source'] });
+    }
+    res.json({ success: true, insufficient: false, source: out.source, facts: out.facts });
+  } catch (e) {
+    console.warn('[/sport-facts]', e.message);
+    res.json({ success: true, insufficient: true, missing: ['source_error'] });
   }
 });
 
@@ -2254,7 +2489,7 @@ app.get('/fbref-wc', async (req, res) => {
 });
 
 // Resultats finaux (suivi automatique des analyses) : ids de matchs API-Football -> score final
-app.post('/results', async (req, res) => {
+app.post('/results', rateLimit, async (req, res) => {
   try {
     const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0).slice(0, 20);
     if (!ids.length || !APISPORTS_KEY) return res.json({ success: true, results: [] });
@@ -2296,13 +2531,14 @@ app.get('/fixtures', async (req, res) => {
       // On ajoute donc la date de demain, mais seulement pour les matchs qui commencent dans les 20 h.
       const tomParis = new Date(now.getTime() + 24*3600*1000)
         .toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
-      const soon = m => { const t = new Date(m.dateUTC).getTime(); return t && t > now.getTime() - 3*3600*1000 && t - now.getTime() < 20*3600*1000; };
+      // Fenetre glissante (independante du fuseau de l'utilisateur) : matchs en cours ou commences il y a < 6 h, et a venir < 20 h.
+      const soon = m => { const t = new Date(m.dateUTC).getTime(); return t && t > now.getTime() - 6*3600*1000 && t - now.getTime() < 20*3600*1000; };
       const NEXT_DAY_SPORTS = ['basket', 'hockey', 'baseball'];
       const results = await Promise.allSettled(
         sports.flatMap(s => s === 'tennis'
           ? [fetchAPISports(s, dateParis), fetchAPISports(s, yestParis)]
           : NEXT_DAY_SPORTS.includes(s)
-            ? [fetchAPISports(s, dateParis), fetchAPISports(s, tomParis).then(r => r.filter(soon))]
+            ? [fetchAPISports(s, dateParis), fetchAPISports(s, tomParis).then(r => r.filter(soon)), fetchAPISports(s, yestParis).then(r => r.filter(soon))]
             : [fetchAPISports(s, dateParis)])
       );
       results.forEach(r => {
@@ -2417,6 +2653,23 @@ app.get('/fixtures', async (req, res) => {
       });
       console.log(`[FIXTURES] Avec ESPN fallback: ${allMatches.length} matchs`);
     }
+
+    // NFL : pas d'endpoint API-Sports -> calendrier ESPN (matchs a venir dans les 40 h, ou en cours)
+    try {
+      const nflEv = await fetchESPN(ESPN.nfl[0]);
+      nflEv.forEach(ev => {
+        const t = new Date(ev.dateUTC).getTime();
+        if (!t || !ev.home || !ev.away) return;
+        if (!ev.live && (t < Date.now() - 3 * 3600 * 1000 || t - Date.now() > 40 * 3600 * 1000)) return;
+        if (/final|postponed|canceled/i.test(ev.status || '')) return;
+        allMatches.push({
+          id: `nfl|${ev.home}|${ev.away}`, sport: 'nfl', emoji: '🏈', home: ev.home, away: ev.away,
+          homeLogo: ev.homeLogo || '', awayLogo: ev.awayLogo || '', competition: 'NFL', country: 'USA',
+          dateUTC: ev.dateUTC, isLive: !!ev.live, isFinished: false,
+          score: ev.live ? `${ev.score_home || 0}-${ev.score_away || 0}` : '', statusShort: ev.live ? 'LIVE' : 'NS', leagueId: 0,
+        });
+      });
+    } catch (e) { console.log('[FIXTURES] NFL ESPN error:', e.message); }
 
     // Dédoublonnage par id
     const seen = new Set();
