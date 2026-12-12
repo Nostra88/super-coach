@@ -4993,12 +4993,17 @@ function gCode() { const b = crypto.randomBytes(12); let s = ''; for (let i = 0;
 const gHash = c => crypto.createHash('sha256').update(String(c)).digest('hex');
 const gNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const gFmt = c => c.replace(/(.{4})(?=.)/g, '$1-');
+const _gAuthC = new Map();
 async function gAuth(req) {
   const code = gNorm(req.headers['x-sc-code']);
   if (code.length !== 12) return null;
-  const r = await sql(`SELECT pid, nick, emblem FROM sc_players WHERE code_hash=$1`, [gHash(code)]);
+  const hh = gHash(code), c = _gAuthC.get(hh);
+  if (c && Date.now() - c.t < 600000) return c.p;
+  const r = await sql(`SELECT pid, nick, emblem FROM sc_players WHERE code_hash=$1`, [hh]);
   if (!r.length) return null;
   sql(`UPDATE sc_players SET last_seen=now() WHERE pid=$1`, [r[0].pid]).catch(() => {});
+  _gAuthC.set(hh, { t: Date.now(), p: r[0] });
+  if (_gAuthC.size > 5000) _gAuthC.clear();
   return r[0];
 }
 const gPickOf = out => out === 'WIN_HOME' ? '1' : out === 'WIN_AWAY' ? '2' : 'X';
@@ -5096,18 +5101,20 @@ app.post('/game/lock', rateLimit, async (req, res) => {
     const b = req.body || {};
     const fid = parseInt(b.fixture_id, 10), pick = String(b.pick || '');
     if (!(fid > 0) || !['1', 'X', '2'].includes(pick)) return res.status(400).json({ ok: false, error: 'bad' });
-    const ex = await sql(`SELECT pick FROM sc_duels WHERE pid=$1 AND fixture_id=$2`, [me.pid, fid]);
+    const [ex, g, open, l] = await Promise.all([
+      sql(`SELECT pick FROM sc_duels WHERE pid=$1 AND fixture_id=$2`, [me.pid, fid]),
+      sql(`SELECT fixture_id, kickoff, home, away, comp, league_id FROM sc_grid WHERE fixture_id=$1`, [fid]),
+      sql(`SELECT COUNT(*)::int AS n FROM sc_duels WHERE pid=$1 AND status='OPEN'`, [me.pid]),
+      sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid])
+    ]);
     if (ex.length) return res.json({ ok: true, already: true });          // un choix verrouille ne change jamais
-    const g = await sql(`SELECT fixture_id, kickoff, home, away, comp, league_id FROM sc_grid WHERE fixture_id=$1`, [fid]);
     if (!g.length) return res.status(404).json({ ok: false, error: 'not_in_grid' });
     if (new Date(g[0].kickoff).getTime() <= Date.now() + 30000) return res.status(409).json({ ok: false, error: 'started' });
-    const open = await sql(`SELECT COUNT(*)::int AS n FROM sc_duels WHERE pid=$1 AND status='OPEN'`, [me.pid]);
     if (open[0].n >= GAME_OPEN_MAX) return res.status(409).json({ ok: false, error: 'limit' });
-    const l = await sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid]);
     if (!l.length || l[0].status || !l[0].pick) return res.status(409).json({ ok: false, error: 'no_machine' });
     await sql(`INSERT INTO sc_duels (pid, fixture_id, kickoff, home, away, comp, league_id, pick, machine_pick, peeked) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (pid, fixture_id) DO NOTHING`,
       [me.pid, fid, g[0].kickoff, g[0].home, g[0].away, g[0].comp, g[0].league_id, pick, gPickOf(l[0].pick), !!b.peeked]);
-    res.json({ ok: true });
+    res.json({ ok: true, open: open[0].n + 1 });
   } catch (e) { console.warn('[GAME] lock:', e.message); res.status(500).json({ ok: false }); }
 });
 
