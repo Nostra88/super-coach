@@ -1385,7 +1385,7 @@ app.get('/ledger', async (req, res) => {
   try {
     if (!sql || !(await ensureLedger())) return res.json({ success: true, available: false });
     if (_ledgerStatsCache && Date.now() - _ledgerStatsCache.t < 60000) return res.json(_ledgerStatsCache.body);
-    await ledgerGrade();
+    ledgerGrade().catch(() => {}); // en arriere-plan : la page ne l'attend plus
     const rows = await sql(`SELECT fixture_id, kickoff, home, away, competition, pick, confidence, status, home_goals, away_goals, correct, brier, odds_h, odds_d, odds_a, close_h, close_d, close_a FROM sc_ledger ORDER BY kickoff DESC LIMIT 400`);
     const graded = rows.filter(r => r.status === 'FT');
     const pending = rows.filter(r => !r.status).length;
@@ -5064,14 +5064,17 @@ app.get('/game/state', rateLimit, async (req, res) => {
     if (!(await ensureGame())) return res.status(503).json({ ok: false });
     const me = await gAuth(req);
     if (!me) return res.status(401).json({ ok: false, error: 'auth' });
-    await gameSettle();
+    gameSettle().catch(() => {});
     const now = Date.now();
-    const grid = await sql(`SELECT fixture_id, kickoff, home, away, comp FROM sc_grid WHERE kickoff > now() ORDER BY kickoff ASC LIMIT 20`);
-    const duels = await sql(`SELECT fixture_id, kickoff, home, away, comp, pick, machine_pick, peeked, status, home_goals, away_goals, outcome, human_ok, machine_ok, res, locked_at FROM sc_duels WHERE pid=$1 ORDER BY kickoff DESC LIMIT 80`, [me.pid]);
+    const [grid, duels, crowdR] = await Promise.all([
+      sql(`SELECT fixture_id, kickoff, home, away, comp FROM sc_grid WHERE kickoff > now() ORDER BY kickoff ASC LIMIT 20`),
+      sql(`SELECT fixture_id, kickoff, home, away, comp, pick, machine_pick, peeked, status, home_goals, away_goals, outcome, human_ok, machine_ok, res, locked_at FROM sc_duels WHERE pid=$1 ORDER BY kickoff DESC LIMIT 80`, [me.pid]),
+      sql(`SELECT COUNT(*)::int AS n, COALESCE(SUM(CASE WHEN res>0 THEN 1 ELSE 0 END),0)::int AS h, COALESCE(SUM(CASE WHEN res<0 THEN 1 ELSE 0 END),0)::int AS m FROM sc_duels WHERE status='SETTLED' AND peeked=false AND settled_at > now() - interval '7 days'`)
+    ]);
     const mine = {}; duels.forEach(d => { mine[d.fixture_id] = d; });
     const stats = gStats(duels);
     const open = duels.filter(d => d.status === 'OPEN').length;
-    const crowd = (await sql(`SELECT COUNT(*)::int AS n, COALESCE(SUM(CASE WHEN res>0 THEN 1 ELSE 0 END),0)::int AS h, COALESCE(SUM(CASE WHEN res<0 THEN 1 ELSE 0 END),0)::int AS m FROM sc_duels WHERE status='SETTLED' AND peeked=false AND settled_at > now() - interval '7 days'`))[0] || { n: 0, h: 0, m: 0 };
+    const crowd = crowdR[0] || { n: 0, h: 0, m: 0 };
     res.json({
       ok: true, player: { pid: me.pid, nick: me.nick, emblem: me.emblem },
       grid: grid.map(g => ({ id: g.fixture_id, ko: g.kickoff, home: g.home, away: g.away, comp: g.comp, mine: mine[g.fixture_id] ? mine[g.fixture_id].pick : null })),
