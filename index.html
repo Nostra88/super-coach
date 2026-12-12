@@ -2285,7 +2285,7 @@ body::after{
 .g-cs{font-size:12px;opacity:.7;margin:4px 0 8px;text-align:center}.g-rest{margin-top:14px}
 .duel-p[disabled]{opacity:.35}
 
-@media (display-mode:browser){.overlay .sheet{padding-bottom:max(env(safe-area-inset-bottom),16px)}}
+@media (display-mode:browser){.overlay .sheet{padding-bottom:max(env(safe-area-inset-bottom),16px);border-radius:20px !important;margin-bottom:10px;max-height:calc(88vh - 10px)}}
 </style>
 </head>
 <body>
@@ -6889,7 +6889,7 @@ function openROI(){
 }
 // Registre du serveur : toutes les analyses SUPERCOACH, notees automatiquement, identiques sur tous les appareils.
 function loadLedger(){
-  fetch(BACKEND+'/ledger').then(function(r){return r.json();}).then(function(d){
+  var paint=function(d){
     var el=document.getElementById('ledgerBlock');
     if(!el||!d||!d.available||!d.total) return;
     var row=function(a,b){return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px"><span>'+a+'</span><span>'+b+'</span></div>';};
@@ -6912,6 +6912,13 @@ function loadLedger(){
     }
     if(d.graded<30) h+='<div style="font-size:11px;opacity:.6;margin-top:6px">'+tx('cSmall')+'</div>';
     el.innerHTML=h+'</div>';
+  };
+  var last='';
+  try{ var c=localStorage.getItem('sc_ledger_cache'); if(c){ last=c; paint(JSON.parse(c)); } }catch(e){}
+  fetch(BACKEND+'/ledger').then(function(r){return r.json();}).then(function(d){
+    var j=JSON.stringify(d); if(j===last) return;
+    try{ if(d&&d.available) localStorage.setItem('sc_ledger_cache',j); }catch(e){}
+    paint(d);
   }).catch(function(){});
 }
 
@@ -7492,9 +7499,11 @@ function gLock(fid,p){
 function gPaint(s){
   var bar=document.getElementById('duelBar'),body=document.getElementById('duelBody'); if(!bar||!body)return;
   var sc=body.scrollTop;
-  bar.innerHTML=gBarHtml(s);
+  var barH=gBarHtml(s);
   var crowd=(s.crowd&&s.crowd.humanPct!=null)?'<div class="g-meas" style="text-align:center;margin:8px 0">'+tx('gCrowd').replace('{p}',s.crowd.humanPct)+'</div>':'';
-  body.innerHTML='<div class="duel-rule">'+tx('gRule')+'</div>'+gGridHtml(s)+crowd+(s.duels.length?'<div class="g-h" style="margin-top:14px">MAN VS MACHINE</div>'+gDuelsHtml(s):'')+gCodeHtml();
+  var bodyH='<div class="duel-rule">'+tx('gRule')+'</div>'+gGridHtml(s)+crowd+(s.duels.length?'<div class="g-h" style="margin-top:14px">MAN VS MACHINE</div>'+gDuelsHtml(s):'')+gCodeHtml();
+  if(_G.html===barH+bodyH && body.innerHTML) return;   // rien n'a change : on ne redessine pas
+  _G.html=barH+bodyH; bar.innerHTML=barH; body.innerHTML=bodyH;
   body.scrollTop=sc;
 }
 function openDuel(){
