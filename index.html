@@ -7413,7 +7413,8 @@ var _G={s:null,busy:false,msg:''};
 function gKey(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return '';}}
 function gApi(path,opt){
   opt=opt||{};var h={'Content-Type':'application/json'},c=gKey('sc_gcode');if(c&&!opt.noAuth)h['x-sc-code']=c;
-  return fetch(BACKEND+path,{method:opt.body?'POST':'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined}).then(function(r){return r.json().catch(function(){return{ok:false};}).then(function(j){j._c=r.status;return j;});});
+  var tm=new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'));},12000);});
+  return Promise.race([fetch(BACKEND+path,{method:opt.body?'POST':'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined}),tm]).then(function(r){return r.json().catch(function(){return{ok:false};}).then(function(j){j._c=r.status;return j;});});
 }
 function gJoin(){
   return gApi('/game/join',{body:{},noAuth:true}).then(function(j){
@@ -7426,7 +7427,7 @@ function gLoad(){
   return p.then(go).then(function(s){
     if(s._c===401){gKey('sc_gcode',null);return gJoin().then(go);}
     return s;
-  }).then(function(s){ if(!s.ok)throw new Error('state'); _G.s=s; gKey('sc_gnick',s.player.nick); gKey('sc_pseudo',s.player.nick); gKey('sc_gemb',String(s.player.emblem)); return s; });
+  }).then(function(s){ if(!s.ok)throw new Error('state'); _G.s=s; try{localStorage.setItem('sc_gcache',JSON.stringify(s));}catch(e){} gKey('sc_gnick',s.player.nick); gKey('sc_pseudo',s.player.nick); gKey('sc_gemb',String(s.player.emblem)); return s; });
 }
 function gKo(iso){try{return new Date(iso).toLocaleString(sc_loc(),{weekday:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
 function gSeal(){return '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><rect x="2.5" y="6" width="9" height="6.5" rx="1.6"/><path d="M4.6 6V4.4a2.4 2.4 0 0 1 4.8 0V6"/></svg>';}
@@ -7498,10 +7499,11 @@ function gPaint(s){
 }
 function openDuel(){
   var body=document.getElementById('duelBody'),bar=document.getElementById('duelBar');
+  if(!_G.s){ try{var c=JSON.parse(localStorage.getItem('sc_gcache')||'null'); if(c&&c.ok)_G.s=c;}catch(e){} }
   if(!_G.s){bar.innerHTML='';body.innerHTML='<div class="duel-hint">…</div>';}
   openSheet('duelModal');
   if(_G.s)gPaint(_G.s);
-  gLoad().then(gPaint).catch(function(){ if(!_G.s)body.innerHTML='<div class="duel-hint">'+tx('gErr')+'</div>'; });
+  gLoad().then(gPaint).catch(function(){ if(!_G.s)body.innerHTML='<div class="duel-hint">'+tx('gErr')+'</div><button type="button" class="duel-btn" onclick="openDuel()">↻</button>'; });
 }
 /* carte joueur : alimentee par le serveur, pseudo automatique (aucun nom saisi) */
 playerStats=function(){
