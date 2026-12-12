@@ -5134,7 +5134,7 @@ async function gridBuild() {
         return ra - rb || new Date(a.dateUTC) - new Date(b.dateUTC);
       });
     for (const m of cands) {
-      if (need <= 0 || st.essais >= 5) break;
+      if (need <= 0 || st.essais >= 3) break;
       const fid = Number(m.fixtureId);
       const f = _gridFail.get(fid); if (f && Date.now() - f < 3 * 3600000) continue;
       let l = await sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid]);
@@ -5166,8 +5166,26 @@ function startGameJobs() {
   if (!sql) return;
   setInterval(() => { gridBuild(); }, 30 * 60 * 1000);
   setInterval(() => { gameSettle(true); }, 10 * 60 * 1000);
-  setTimeout(() => { gridBuild(); }, 150 * 1000);
+  setTimeout(() => { gridBuild(); }, 8 * 60 * 1000); // laisse le serveur se stabiliser apres un demarrage
 }
+
+
+// Diagnostic de vitesse (lecture seule) : temps de la base, charge, redemarrages.
+app.get('/perf', rateLimit, async (req, res) => {
+  const out = [];
+  const t = async (label, fn) => { const t0 = Date.now(); try { await fn(); out.push([label, (Date.now() - t0) + ' ms']); } catch (e) { out.push([label, 'ERREUR ' + String(e.message).slice(0, 60)]); } };
+  const lag0 = Date.now(); await new Promise(r => setImmediate(r)); out.push(['Retard serveur (boucle)', (Date.now() - lag0) + ' ms']);
+  if (sql) {
+    await t('Base : 1ere requete', () => sql('SELECT 1'));
+    await t('Base : 2e requete', () => sql('SELECT 1'));
+    await t('Base : lire le registre', () => sql('SELECT COUNT(*)::int AS n FROM sc_ledger'));
+  } else out.push(['Base', 'non connectee']);
+  const up = Math.round(process.uptime());
+  out.push(['Serveur allume depuis', up < 120 ? up + ' s (vient de redemarrer)' : Math.round(up / 60) + ' min']);
+  out.push(['Memoire utilisee', Math.round(process.memoryUsage().rss / 1048576) + ' Mo']);
+  const rows = out.map(r => '<div class="r"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+  res.set('Content-Type', 'text/html; charset=utf-8').send('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#0b1410;color:#e8f5ee;font-family:-apple-system,sans-serif;padding:20px}h1{font-size:18px;letter-spacing:2px}.r{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c2a35;font-size:15px}b{color:#FFC933}</style><h1>SUPERCOACH · VITESSE</h1>' + rows);
+});
 
 app.listen(PORT, () => {
   try { startLedgerJobs(); } catch (e) { console.warn('[LEDGER] taches non demarrees:', e.message); }
