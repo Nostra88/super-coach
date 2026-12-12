@@ -2285,7 +2285,7 @@ body::after{
 .g-cs{font-size:12px;opacity:.7;margin:4px 0 8px;text-align:center}.g-rest{margin-top:14px}
 .duel-p[disabled]{opacity:.35}
 
-@media (display-mode:browser){.overlay{padding-bottom:84px !important;box-sizing:border-box}.overlay .sheet{max-height:calc(88vh - 84px)}}
+@media (display-mode:browser){.overlay .sheet{padding-bottom:max(env(safe-area-inset-bottom),16px)}}
 </style>
 </head>
 <body>
