@@ -1550,6 +1550,7 @@ function normalizeAPISports(sport, data) {
         minute:      status.elapsed ? String(status.elapsed) : '',
         statusShort: st,
         leagueId:    league.id || 0,
+        fixtureId:   fix.id || null,
       };
     }
 
@@ -1810,7 +1811,14 @@ async function sfEspnTeam(path, home, away, dateUTC) {
   }
   ok = facts.some(f => f.k !== 'odds');
   if (!ok && !facts.length) return { facts: [], why: (sh || sa || board) ? 'no_data' : 'team_not_found' };
-  return { facts, source: 'ESPN' };
+  let model = null, market = null;
+  try {
+    const mm = usModel(splitOf(sh, ['home']) || rh.home, splitOf(sa, ['road', 'away']) || ra.road);
+    if (mm) model = { pHome: mm.pHome, pAway: 1 - mm.pHome };
+    const ml = usMoneyline(bcomp); const dm = ml && usDemargin(ml.h, ml.a);
+    if (dm) market = { pHome: dm.pHome, pAway: dm.pAway, book: ml.book };
+  } catch (e) { /* jamais bloquant */ }
+  return { facts, source: 'ESPN', model, market };
 }
 
 async function sfTennis(home, away) {
@@ -1900,11 +1908,361 @@ app.post('/sport-facts', rateLimit, async (req, res) => {
       console.log('[/sport-facts] insuffisant:', sport, home, '-', away, '->', (out && out.why) || 'no_source');
       return res.json({ success: true, insufficient: true, missing: [(out && out.why) || 'no_source'] });
     }
-    res.json({ success: true, insufficient: false, source: out.source, facts: out.facts });
+    const body = { success: true, insufficient: false, source: out.source, facts: out.facts };
+    try {
+      const lg = (US_LEAGUES.find(x => x.sport === sport && sfEspnPath(sport, b.competition) === x.path) || {}).league;
+      if (lg) {
+        const ms = await usStatsCached(lg);
+        if (ms) {
+          body.measure = { league: lg, graded: ms.graded, threshold: ms.threshold, reached: ms.reached, edgeProven: ms.edgeProven };
+          // Pourcentages montres UNIQUEMENT si 30+ matchs notes ET modele mesure meilleur que le marche.
+          if (ms.edgeProven && out.model && out.market) { body.model = out.model; body.market = out.market; }
+          else if (ms.reached && out.market) { body.market = out.market; }
+        }
+      }
+    } catch (e) { /* jamais bloquant */ }
+    res.json(body);
   } catch (e) {
     console.warn('[/sport-facts]', e.message);
     res.json({ success: true, insufficient: true, missing: ['source_error'] });
   }
+});
+
+// ─────────────────────────────────────────────────────────────
+// REGISTRE BASKET / HOCKEY (NBA, NHL) — mesure objective, automatique
+// 1 match = 1 ligne, ecrite AVANT le coup d'envoi (jamais modifiee), notee automatiquement apres.
+// Modele v1 : "log5" sur le bilan reel (victoires a domicile de l'equipe locale contre victoires
+// a l'exterieur de l'equipe visiteuse). Aucune constante inventee. La forme (L10) et le repos
+// (match la veille) sont ENREGISTRES a chaque match pour etre testes plus tard sur donnees reelles.
+// Aucun pourcentage n'est montre a l'utilisateur avant 30 matchs notes ET un avantage mesure.
+// ─────────────────────────────────────────────────────────────
+const US_LEAGUES = [
+  { league: 'nba', sport: 'basket', path: 'basketball/nba' },
+  { league: 'nhl', sport: 'hockey', path: 'hockey/nhl' }
+];
+const US_MIN_SPLIT_GAMES = 8;   // minimum de matchs a domicile ET a l'exterieur pour avoir un bilan fiable
+const US_DISPLAY_MIN = 30;      // matchs notes necessaires avant tout affichage
+let _usReady = false;
+async function ensureUsLedger() {
+  if (!sql) return false;
+  if (_usReady) return true;
+  try {
+    await sql(`CREATE TABLE IF NOT EXISTS sc_ledger_us (
+      id SERIAL PRIMARY KEY,
+      event_id TEXT UNIQUE NOT NULL,
+      league TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      kickoff TIMESTAMPTZ NOT NULL,
+      home TEXT, away TEXT,
+      model TEXT, p_home REAL, p_away REAL,
+      rec_home TEXT, rec_away TEXT, split_home TEXT, split_away TEXT,
+      l10_home TEXT, l10_away TEXT, b2b_home BOOLEAN, b2b_away BOOLEAN,
+      odds_h REAL, odds_a REAL, odds_book TEXT,
+      close_h REAL, close_a REAL, close_at TIMESTAMPTZ,
+      status TEXT, home_score INTEGER, away_score INTEGER,
+      outcome TEXT, correct BOOLEAN, brier REAL, graded_at TIMESTAMPTZ
+    )`);
+    await sql(`CREATE INDEX IF NOT EXISTS idx_ledger_us_pending ON sc_ledger_us(status, kickoff)`);
+    _usReady = true; return true;
+  } catch (e) { console.warn('[LEDGER-US] table indisponible:', e.message); return false; }
+}
+
+// Cote americaine ("+232" / "-285") -> cote decimale. Texte invalide -> null.
+function usAmerican(s) {
+  const m = /^\s*([+-])\s*(\d+(?:\.\d+)?)\s*$/.exec(String(s == null ? '' : s));
+  if (!m) return null;
+  const v = parseFloat(m[2]); if (!(v > 0)) return null;
+  const d = m[1] === '+' ? 1 + v / 100 : 1 + 100 / v;
+  return d > 1 ? Math.round(d * 1000) / 1000 : null;
+}
+// "W-L" (NBA) ou "W-L-OTL" (NHL) -> { pct, gp }. Les defaites en prolongation comptent comme defaites.
+function usParseRec(sum) {
+  const m = /^\s*(\d+)-(\d+)(?:-(\d+))?/.exec(String(sum || ''));
+  if (!m) return null;
+  const w = +m[1], l = +m[2], o = m[3] != null ? +m[3] : 0, gp = w + l + o;
+  return gp > 0 ? { pct: w / gp, gp } : null;
+}
+// Modele v1 : log5 sur bilans domicile/exterieur. Retourne { pHome } ou null (donnees insuffisantes).
+function usModel(splitHome, splitAway) {
+  const h = usParseRec(splitHome), a = usParseRec(splitAway);
+  if (!h || !a || h.gp < US_MIN_SPLIT_GAMES || a.gp < US_MIN_SPLIT_GAMES) return null;
+  const x = h.pct, y = a.pct;
+  const num = x * (1 - y), den = x * (1 - y) + (1 - x) * y;
+  if (!(den > 0)) return null;
+  const p = num / den;
+  return (p > 0 && p < 1) ? { pHome: p } : null;
+}
+// Probabilite du marche SANS marge (2 issues) a partir des cotes decimales domicile / exterieur.
+function usDemargin(h, a) {
+  if (!(h > 1) || !(a > 1)) return null;
+  const ih = 1 / h, ia = 1 / a, t = ih + ia;
+  return { pHome: ih / t, pAway: ia / t, margin: (t - 1) * 100 };
+}
+const usYmd = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
+async function usBoard(path, ymd, fresh) {
+  const key = 'usb|' + path + '|' + ymd;
+  if (!fresh) { const c = sfCacheGet(key); if (c) return c; }
+  const j = await sfJson('https://site.api.espn.com/apis/site/v2/sports/' + path + '/scoreboard?dates=' + ymd);
+  const ev = (j && j.events) || [];
+  sfCacheSet(key, ev, 5 * 60 * 1000);
+  return ev;
+}
+function usMoneyline(comp) {
+  const o = comp && comp.odds && comp.odds[0];
+  const ml = o && o.moneyline;
+  const hh = ml && ml.home && ml.home.close && ml.home.close.odds;
+  const aa = ml && ml.away && ml.away.close && ml.away.close.odds;
+  const h = usAmerican(hh), a = usAmerican(aa);
+  return (h && a) ? { h, a, book: (o.provider && o.provider.name) || null } : null;
+}
+function usSplits(comp) {
+  const out = {};
+  const comps = (comp && comp.competitors) || [];
+  const H = comps.find(c => c.homeAway === 'home'), A = comps.find(c => c.homeAway === 'away');
+  const rh = H ? sfRecordFromBoard(H) : {}, ra = A ? sfRecordFromBoard(A) : {};
+  return { H, A, rh, ra };
+}
+// Une equipe a-t-elle joue la veille (fuseau de l'Est) ? true / false, ou null si on ne sait pas.
+async function usPlayedYesterday(path, ymd, teamName) {
+  try {
+    const y = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8)) - 24 * 3600 * 1000);
+    const ys = y.toISOString().slice(0, 10).replace(/-/g, '');
+    const ev = await usBoard(path, ys);
+    return ev.some(e => ((e.competitions && e.competitions[0] && e.competitions[0].competitors) || []).some(c => sfSameTeam(teamName, c.team && (c.team.displayName || c.team.name))));
+  } catch (e) { return null; }
+}
+
+// 1) Enregistre les matchs a venir (aujourd'hui et demain, heure de l'Est) et met a jour les cotes de cloture.
+async function usRecord() {
+  try {
+    if (!sql || !(await ensureUsLedger())) return { ok: false };
+    const stats = { vus: 0, ajoutes: 0, sans_modele: 0 };
+    for (const L of US_LEAGUES) {
+      const now = Date.now();
+      const days = [usYmd(now), usYmd(now + 24 * 3600 * 1000)];
+      let standings = null;
+      for (const ymd of days) {
+        let evs = [];
+        try { evs = await usBoard(L.path, ymd, true); } catch (e) { continue; }
+        for (const ev of evs) {
+          const comp = ev.competitions && ev.competitions[0];
+          const st = ev.status && ev.status.type;
+          const ko = new Date(ev.date || '').getTime();
+          if (!comp || !st || !isFinite(ko)) continue;
+          stats.vus++;
+          const { H, A, rh, ra } = usSplits(comp);
+          if (!H || !A) continue;
+          const hn = H.team && (H.team.displayName || H.team.name), an = A.team && (A.team.displayName || A.team.name);
+          const eid = L.league + '|' + ev.id;
+          const ml = usMoneyline(comp);
+          // cotes de cloture : on relit les cotes dans les 80 minutes avant le match
+          if (st.state === 'pre' && ko > now && ko - now < 80 * 60 * 1000 && ml) {
+            await sql(`UPDATE sc_ledger_us SET close_h=$2, close_a=$3, close_at=now() WHERE event_id=$1 AND status IS NULL`, [eid, ml.h, ml.a]);
+          }
+          if (st.state !== 'pre' || !(ko > now + 5 * 60 * 1000)) continue; // uniquement AVANT le coup d'envoi
+          const mdl = usModel(rh.home, ra.road);
+          if (!mdl) { stats.sans_modele++; continue; }
+          const l10 = async (team) => { // forme des 10 derniers matchs, via le classement (enregistree, non utilisee par le modele v1)
+            try { if (!standings) standings = await sfEspnStandings(L.path);
+              const e = standings.find(x => sfSameTeam(team, x.team && (x.team.displayName || x.team.name)));
+              const s = e && sfStat(e, ['last ten games', 'lastTenGames', 'lasttengames', 'l10']); const v = s && sfTxt(s); return v && /\d-\d/.test(v) ? v : null; } catch (e) { return null; } };
+          const [b2bH, b2bA, l10H, l10A] = await Promise.all([usPlayedYesterday(L.path, ymd, hn), usPlayedYesterday(L.path, ymd, an), l10(hn), l10(an)]);
+          const r = await sql(
+            `INSERT INTO sc_ledger_us (event_id,league,kickoff,home,away,model,p_home,p_away,rec_home,rec_away,split_home,split_away,l10_home,l10_away,b2b_home,b2b_away,odds_h,odds_a,odds_book)
+             VALUES ($1,$2,$3,$4,$5,'log5-split-v1',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT (event_id) DO NOTHING RETURNING id`,
+            [eid, L.league, new Date(ko).toISOString(), hn, an, mdl.pHome, 1 - mdl.pHome, rh.overall || null, ra.overall || null, rh.home || null, ra.road || null,
+             l10H, l10A, b2bH, b2bA, ml ? ml.h : null, ml ? ml.a : null, ml ? ml.book : null]);
+          if (r && r.length) stats.ajoutes++;
+        }
+      }
+    }
+    return Object.assign({ ok: true }, stats);
+  } catch (e) { console.warn('[LEDGER-US] enregistrement ignore:', e.message); return { ok: false, err: e.message }; }
+}
+
+// 2) Note automatiquement les matchs termines (vainqueur final, prolongation incluse).
+async function usGrade() {
+  try {
+    if (!sql || !(await ensureUsLedger())) return;
+    const rows = await sql(`SELECT event_id, league, kickoff, p_home, p_away FROM sc_ledger_us WHERE status IS NULL AND kickoff < now() - interval '3 hours 30 minutes' ORDER BY kickoff ASC LIMIT 40`);
+    if (!rows.length) return;
+    for (const row of rows) {
+      const L = US_LEAGUES.find(x => x.league === row.league); if (!L) continue;
+      const id = row.event_id.split('|')[1];
+      const ko = new Date(row.kickoff).getTime();
+      let ev = null;
+      for (const off of [0, -1, 1]) {
+        try {
+          const evs = await usBoard(L.path, usYmd(ko + off * 24 * 3600 * 1000), true);
+          ev = evs.find(e => String(e.id) === String(id)); if (ev) break;
+        } catch (e) { /* on essaie le jour suivant */ }
+      }
+      const ageH = (Date.now() - ko) / 3600000;
+      const t = ev && ev.status && ev.status.type;
+      const comp = ev && ev.competitions && ev.competitions[0];
+      if (t && t.completed && comp) {
+        const H = comp.competitors.find(c => c.homeAway === 'home'), A = comp.competitors.find(c => c.homeAway === 'away');
+        const hs = parseInt(H && H.score, 10), as = parseInt(A && A.score, 10);
+        if (!isFinite(hs) || !isFinite(as) || hs === as) continue;
+        const y = hs > as ? 1 : 0;
+        const brier = Math.pow(row.p_home - y, 2) + Math.pow(row.p_away - (1 - y), 2);
+        const pick = row.p_home >= row.p_away ? 'WIN_HOME' : 'WIN_AWAY';
+        const out = y ? 'WIN_HOME' : 'WIN_AWAY';
+        await sql(`UPDATE sc_ledger_us SET status='FT', home_score=$2, away_score=$3, outcome=$4, correct=$5, brier=$6, graded_at=now() WHERE event_id=$1 AND status IS NULL`,
+          [row.event_id, hs, as, out, pick === out, brier]);
+      } else if ((t && /POSTPONED|CANCELED|CANCELLED|FORFEIT/i.test(t.name || '')) || ageH > 72) {
+        await sql(`UPDATE sc_ledger_us SET status='VOID', graded_at=now() WHERE event_id=$1 AND status IS NULL`, [row.event_id]);
+      }
+    }
+  } catch (e) { console.warn('[LEDGER-US] notation ignoree:', e.message); }
+}
+
+// 3) Mesure : modele contre marche (sans marge) contre pile-ou-face, sur les matchs notes.
+async function usStats(league) {
+  if (!sql || !(await ensureUsLedger())) return null;
+  const rows = await sql(`SELECT league, kickoff, home, away, status, correct, brier, p_home, odds_h, odds_a, close_h, close_a, outcome FROM sc_ledger_us WHERE league=$1 ORDER BY kickoff DESC LIMIT 500`, [league]);
+  const graded = rows.filter(r => r.status === 'FT');
+  const pending = rows.filter(r => !r.status).length;
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const mk = [];
+  graded.forEach(r => {
+    const h = r.close_h || r.odds_h, a = r.close_a || r.odds_a, d = usDemargin(h, a);
+    if (!d) return;
+    const y = r.outcome === 'WIN_HOME' ? 1 : 0;
+    mk.push({ market: Math.pow(d.pHome - y, 2) + Math.pow(d.pAway - (1 - y), 2), model: r.brier });
+  });
+  const n = graded.length;
+  return {
+    league, total: rows.length, graded: n, pending,
+    hits: graded.filter(r => r.correct).length,
+    brierModel: n ? avg(graded.map(r => r.brier)) : null,
+    brierNaive: 0.5,
+    nMarket: mk.length,
+    brierModelOnMarket: mk.length ? avg(mk.map(x => x.model)) : null,
+    brierMarket: mk.length ? avg(mk.map(x => x.market)) : null,
+    threshold: US_DISPLAY_MIN,
+    reached: n >= US_DISPLAY_MIN,
+    edgeProven: n >= US_DISPLAY_MIN && mk.length >= US_DISPLAY_MIN && avg(mk.map(x => x.model)) < avg(mk.map(x => x.market)),
+    rows: graded.slice(0, 0)
+  };
+}
+const _usStatsCache = new Map();
+async function usStatsCached(league) {
+  const c = _usStatsCache.get(league);
+  if (c && Date.now() - c.t < 60000) return c.v;
+  const v = await usStats(league);
+  _usStatsCache.set(league, { t: Date.now(), v });
+  return v;
+}
+function startUsLedgerJobs() {
+  if (!sql) return;
+  setInterval(() => { usRecord(); }, 30 * 60 * 1000);
+  setInterval(() => { usGrade(); }, 20 * 60 * 1000);
+  setTimeout(() => { usRecord(); }, 90 * 1000);
+  setTimeout(() => { usGrade(); }, 150 * 1000);
+}
+// Etat public de la mesure (aucun pourcentage de modele : seulement des comptes et des scores de mesure).
+app.get('/ledger-us', rateLimit, async (req, res) => {
+  try {
+    const out = {};
+    for (const L of US_LEAGUES) {
+      const s = await usStatsCached(L.league);
+      if (s) { delete s.rows; out[L.league] = s; }
+    }
+    res.json({ success: true, available: !!Object.keys(out).length, leagues: out });
+  } catch (e) { res.json({ success: true, available: false }); }
+});
+
+// Ligues football couvertes : celles pour lesquelles API-Football fournit un CLASSEMENT (necessaire a l'analyse).
+// Utilisation : /coverage-foot  (resume par pays)  ou  /coverage-foot?q=egypt  (liste detaillee d'un pays / d'une ligue).
+let _covFootCache = null;
+app.get('/coverage-foot', rateLimit, async (req, res) => {
+  try {
+    if (!APISPORTS_KEY) return res.json({ success: false, error: 'cle absente' });
+    if (!_covFootCache || Date.now() - _covFootCache.t > 6 * 3600 * 1000) {
+      const j = await sfJson('https://v3.football.api-sports.io/leagues?current=true', { 'x-apisports-key': APISPORTS_KEY }, 15000);
+      const list = (j.response || []).map(x => ({
+        id: x.league && x.league.id, name: x.league && x.league.name, type: x.league && x.league.type,
+        country: x.country && x.country.name,
+        standings: !!(x.seasons && x.seasons.some(se => se.current && se.coverage && se.coverage.standings)),
+        injuries: !!(x.seasons && x.seasons.some(se => se.current && se.coverage && se.coverage.injuries)),
+        odds: !!(x.seasons && x.seasons.some(se => se.current && se.coverage && se.coverage.odds))
+      }));
+      _covFootCache = { t: Date.now(), list };
+    }
+    const list = _covFootCache.list, q = String(req.query.q || '').toLowerCase().trim();
+    if (q) {
+      const f = list.filter(x => (x.country || '').toLowerCase().includes(q) || (x.name || '').toLowerCase().includes(q));
+      return res.json({ success: true, count: f.length, ligues: f.map(x => ({ pays: x.country, ligue: x.name, type: x.type, classement: x.standings, absences: x.injuries, cotes: x.odds })) });
+    }
+    const byC = {};
+    list.forEach(x => { const c = x.country || '?'; byC[c] = byC[c] || { avec_classement: 0, sans_classement: 0 }; byC[c][x.standings ? 'avec_classement' : 'sans_classement']++; });
+    res.json({ success: true, ligues_total: list.length, avec_classement: list.filter(x => x.standings).length, sans_classement: list.filter(x => !x.standings).length, par_pays: byC });
+  } catch (e) { res.json({ success: false, error: e.message }); }
+});
+
+// ─────────────────────────────────────────────────────────────
+// COMPTEUR DE VISITEURS — anonyme : un identifiant aleatoire par appareil, aucune adresse IP,
+// aucun nom, aucun user-agent enregistres. 1 ligne par appareil et par jour.
+// ─────────────────────────────────────────────────────────────
+let _visitsReady = false;
+async function ensureVisits() {
+  if (!sql) return false;
+  if (_visitsReady) return true;
+  try {
+    await sql(`CREATE TABLE IF NOT EXISTS sc_visits (
+      day DATE NOT NULL, vid TEXT NOT NULL, lang TEXT, pwa BOOLEAN DEFAULT false,
+      first_at TIMESTAMPTZ DEFAULT now(), hits INTEGER DEFAULT 1, PRIMARY KEY (day, vid))`);
+    _visitsReady = true; return true;
+  } catch (e) { console.warn('[VISITS] table indisponible:', e.message); return false; }
+}
+const VISIT_LANGS = ['en', 'fr', 'es', 'pt', 'it', 'de', 'ar'];
+app.post('/hit', rateLimit, async (req, res) => {
+  try {
+    const ua = String(req.headers['user-agent'] || '');
+    if (/bot|crawl|spider|preview|headless|lighthouse|monitor|curl|python/i.test(ua)) return res.json({ ok: true, ignored: true });
+    const b = req.body || {};
+    const vid = String(b.vid || '');
+    if (!/^[a-f0-9]{16,40}$/.test(vid)) return res.status(400).json({ ok: false });
+    const lang = VISIT_LANGS.includes(b.lang) ? b.lang : 'en';
+    if (!(await ensureVisits())) return res.json({ ok: false });
+    await sql(`INSERT INTO sc_visits (day, vid, lang, pwa) VALUES ((now() AT TIME ZONE 'Europe/Paris')::date, $1, $2, $3)
+               ON CONFLICT (day, vid) DO UPDATE SET hits = sc_visits.hits + 1, pwa = sc_visits.pwa OR EXCLUDED.pwa`, [vid, lang, !!b.pwa]);
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false }); }
+});
+// Page de chiffres lisible (HTML). Ajouter ?json=1 pour la version brute.
+app.get('/visitors', rateLimit, async (req, res) => {
+  try {
+    if (!sql || !(await ensureVisits())) return res.status(503).send('Base de donnees indisponible');
+    const q = async (w) => { const r = await sql(`SELECT COUNT(DISTINCT vid)::int AS n FROM sc_visits WHERE ${w}`); return (r[0] && r[0].n) || 0; };
+    const today = "day = (now() AT TIME ZONE 'Europe/Paris')::date";
+    const out = {
+      aujourdhui: await q(today),
+      hier: await q("day = (now() AT TIME ZONE 'Europe/Paris')::date - 1"),
+      sept_jours: await q("day >= (now() AT TIME ZONE 'Europe/Paris')::date - 6"),
+      trente_jours: await q("day >= (now() AT TIME ZONE 'Europe/Paris')::date - 29"),
+      depuis_le_debut: await q('true'),
+      appli_installee_30j: await q("pwa = true AND day >= (now() AT TIME ZONE 'Europe/Paris')::date - 29"),
+      reviennent_30j: (await sql(`SELECT COUNT(*)::int AS n FROM (SELECT vid FROM sc_visits WHERE day >= (now() AT TIME ZONE 'Europe/Paris')::date - 29 GROUP BY vid HAVING COUNT(*) >= 2) t`))[0].n
+    };
+    const langs = await sql(`SELECT lang, COUNT(DISTINCT vid)::int AS n FROM sc_visits WHERE day >= (now() AT TIME ZONE 'Europe/Paris')::date - 29 GROUP BY lang ORDER BY n DESC`);
+    const days = await sql(`SELECT to_char(day,'DD/MM') AS d, COUNT(DISTINCT vid)::int AS n FROM sc_visits WHERE day >= (now() AT TIME ZONE 'Europe/Paris')::date - 13 GROUP BY day ORDER BY day DESC`);
+    if (req.query.json) return res.json({ success: true, ...out, langues: langs, jours: days });
+    const max = Math.max(1, ...days.map(x => x.n));
+    const card = (n, l) => `<div class="c"><b>${n}</b><span>${l}</span></div>`;
+    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Visiteurs</title>
+<style>body{margin:0;background:#07090c;color:#e8f3ec;font-family:-apple-system,Helvetica,Arial,sans-serif;padding:20px}h1{font-size:20px;margin:0 0 4px}p.s{color:#7d8c84;font-size:12px;margin:0 0 18px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c{background:#101a15;border:1px solid #1d2f25;border-radius:14px;padding:14px}.c b{display:block;font-size:30px;color:#00FF88}.c span{font-size:12px;color:#9db1a5}
+h2{font-size:13px;letter-spacing:1px;color:#FFC933;margin:22px 0 8px}.r{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}.r i{display:block;height:9px;border-radius:5px;background:#00c46a}.r em{font-style:normal;width:46px;color:#9db1a5}
+.f{color:#6a7a72;font-size:11px;margin-top:22px;line-height:1.5}</style></head><body>
+<h1>Visiteurs SUPERCOACH</h1><p class="s">Appareils uniques · anonymes · heure de Paris</p>
+<div class="g">${card(out.aujourdhui, "Aujourd'hui")}${card(out.hier, 'Hier')}${card(out.sept_jours, '7 jours')}${card(out.trente_jours, '30 jours')}${card(out.depuis_le_debut, 'Depuis le début')}${card(out.appli_installee_30j, 'App installée (30 j)')}${card(out.reviennent_30j, 'Reviennent (30 j)')}</div>
+<h2>14 DERNIERS JOURS</h2>${days.map(x => `<div class="r"><em>${x.d}</em><i style="width:${Math.max(4, Math.round(x.n / max * 62))}%"></i><span>${x.n}</span></div>`).join('') || '<div class="r">Aucune visite pour le moment</div>'}
+<h2>LANGUES (30 JOURS)</h2>${langs.map(x => `<div class="r"><em>${x.lang}</em><span>${x.n}</span></div>`).join('')}
+<p class="f">Un visiteur = un appareil. Une même personne qui utilise Safari et l'app installée compte deux fois, et un appareil dont les données Safari sont effacées compte à nouveau. Les appareils qui ont coché « Ne pas me compter » ne sont pas comptés.</p></body></html>`;
+    res.set('Cache-Control', 'no-store').type('html').send(html);
+  } catch (e) { res.status(500).send('Erreur'); }
 });
 
 // ── /analyze-match — Moteur engine.js complet ──────────────────
@@ -1978,11 +2336,17 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
           apiData.homeRank = null;
           apiData.awayRank = null;
           try {
-            const stCtrl = new AbortController();
-            setTimeout(() => stCtrl.abort(), 5000);
             const stUrl = `https://v3.football.api-sports.io/standings?league=${match.league.id}&season=${match.league.season}`;
-            const stRes = await fetch(stUrl, { signal: stCtrl.signal, headers: { 'x-apisports-key': APISPORTS_KEY } });
-            const stData = await stRes.json();
+            let stData = null;
+            for (let tryN = 0; tryN < 2 && !stData; tryN++) { // une 2e tentative si la 1re echoue (delai depasse / reseau)
+              try {
+                const stCtrl = new AbortController();
+                const stTm = setTimeout(() => stCtrl.abort(), 6000);
+                const stRes = await fetch(stUrl, { signal: stCtrl.signal, headers: { 'x-apisports-key': APISPORTS_KEY } });
+                clearTimeout(stTm);
+                stData = await stRes.json();
+              } catch (e2) { if (tryN === 1) throw e2; }
+            }
             const groups = stData?.response?.[0]?.league?.standings || [];
             const flat = groups.flat(); // certaines compétitions ont plusieurs groupes/poules
             const homeRow = flat.find(r => r.team?.id === match.teams?.home?.id);
@@ -2695,7 +3059,10 @@ app.get('/fixtures', async (req, res) => {
 });
 
 // ── /markets/debug — Force refresh + logs ──
-app.get('/markets/debug', async (req, res) => {
+app.get('/markets/debug', rateLimit, async (req, res) => {
+  // Declenche un rafraichissement couteux (quota des cotes) : reserve a l'administrateur.
+  const adminKey = process.env.IMPORT_SECRET;
+  if (!adminKey || req.query.key !== adminKey) return res.status(403).json({ error: 'Acces refuse' });
   console.log('[MARKETS] Manual debug refresh triggered');
   try {
     const total = await refreshMarketConsensus();
@@ -4588,8 +4955,224 @@ app.get('/admin/regression-test', async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────
+// MAN VS MACHINE — jeu cote serveur
+// Profil anonyme (identifiant + code de recuperation, aucun nom, aucun e-mail), « Grille du jour »
+// commune a tous, choix de la machine ECRIT PAR LE SERVEUR avant le coup d'envoi (registre sc_ledger),
+// jamais visible avant le match, notation automatique (resultat a 90 minutes).
+// Regle : tu marques si tu as raison et la machine tort ; elle marque dans le cas inverse ; sinon egalite.
+// ─────────────────────────────────────────────────────────────
+const GAME_GRID_TARGET = 8;      // matchs dans la grille
+const GAME_OPEN_MAX = 20;        // duels en cours maximum par joueur
+const GAME_MEASURE_MIN = 30;     // duels regles avant d'afficher un score
+const GAME_PRIORITY = [2, 3, 848, 39, 140, 135, 78, 61, 1, 4, 5, 9, 15, 45, 48, 143, 137, 81, 66, 94, 88, 144, 203, 71, 128, 253, 262, 307, 235, 179, 40, 141, 136, 79, 62];
+let _gameReady = false;
+async function ensureGame() {
+  if (!sql) return false;
+  if (_gameReady) return true;
+  try {
+    await sql(`CREATE TABLE IF NOT EXISTS sc_players (
+      pid TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, nick TEXT, emblem INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT now(), last_seen TIMESTAMPTZ DEFAULT now())`);
+    await sql(`CREATE TABLE IF NOT EXISTS sc_duels (
+      id SERIAL PRIMARY KEY, pid TEXT NOT NULL, fixture_id INTEGER NOT NULL, kickoff TIMESTAMPTZ NOT NULL,
+      home TEXT, away TEXT, comp TEXT, league_id INTEGER, pick TEXT NOT NULL, machine_pick TEXT NOT NULL,
+      peeked BOOLEAN DEFAULT false, locked_at TIMESTAMPTZ DEFAULT now(), status TEXT DEFAULT 'OPEN',
+      home_goals INTEGER, away_goals INTEGER, outcome TEXT, human_ok BOOLEAN, machine_ok BOOLEAN, res INTEGER,
+      settled_at TIMESTAMPTZ, UNIQUE (pid, fixture_id))`);
+    await sql(`CREATE INDEX IF NOT EXISTS idx_duels_pid ON sc_duels(pid, kickoff)`);
+    await sql(`CREATE INDEX IF NOT EXISTS idx_duels_open ON sc_duels(status, fixture_id)`);
+    await sql(`CREATE TABLE IF NOT EXISTS sc_grid (
+      fixture_id INTEGER PRIMARY KEY, kickoff TIMESTAMPTZ NOT NULL, home TEXT, away TEXT, comp TEXT, league_id INTEGER,
+      added_at TIMESTAMPTZ DEFAULT now())`);
+    _gameReady = true; return true;
+  } catch (e) { console.warn('[GAME] tables indisponibles:', e.message); return false; }
+}
+const G_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function gCode() { const b = crypto.randomBytes(12); let s = ''; for (let i = 0; i < 12; i++) s += G_ALPHA[b[i] % G_ALPHA.length]; return s; }
+const gHash = c => crypto.createHash('sha256').update(String(c)).digest('hex');
+const gNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const gFmt = c => c.replace(/(.{4})(?=.)/g, '$1-');
+async function gAuth(req) {
+  const code = gNorm(req.headers['x-sc-code']);
+  if (code.length !== 12) return null;
+  const r = await sql(`SELECT pid, nick, emblem FROM sc_players WHERE code_hash=$1`, [gHash(code)]);
+  if (!r.length) return null;
+  sql(`UPDATE sc_players SET last_seen=now() WHERE pid=$1`, [r[0].pid]).catch(() => {});
+  return r[0];
+}
+const gPickOf = out => out === 'WIN_HOME' ? '1' : out === 'WIN_AWAY' ? '2' : 'X';
+
+// Notation : un duel est regle quand le registre a note le match (resultat a 90 minutes).
+let _gSettleAt = 0;
+async function gameSettle(force) {
+  try {
+    if (!sql || !(await ensureGame())) return;
+    if (!force && Date.now() - _gSettleAt < 45000) return;
+    _gSettleAt = Date.now();
+    const rows = await sql(`SELECT d.id, d.pick, d.machine_pick, l.status AS lstatus, l.home_goals, l.away_goals, l.outcome AS lout
+      FROM sc_duels d JOIN sc_ledger l ON l.fixture_id = d.fixture_id
+      WHERE d.status = 'OPEN' AND l.status IN ('FT','VOID') LIMIT 500`);
+    for (const r of rows) {
+      if (r.lstatus === 'VOID') { await sql(`UPDATE sc_duels SET status='VOID', settled_at=now() WHERE id=$1 AND status='OPEN'`, [r.id]); continue; }
+      const out = gPickOf(r.lout);
+      const hOK = r.pick === out, mOK = r.machine_pick === out;
+      const res = (hOK && !mOK) ? 1 : (mOK && !hOK) ? -1 : 0;
+      await sql(`UPDATE sc_duels SET status='SETTLED', home_goals=$2, away_goals=$3, outcome=$4, human_ok=$5, machine_ok=$6, res=$7, settled_at=now() WHERE id=$1 AND status='OPEN'`,
+        [r.id, r.home_goals, r.away_goals, out, hOK, mOK, res]);
+    }
+  } catch (e) { console.warn('[GAME] notation ignoree:', e.message); }
+}
+// Statistiques du joueur (duels regles, hors duels « vus avant »).
+function gStats(duels) {
+  const ds = duels.filter(d => d.status === 'SETTLED' && !d.peeked).sort((a, b) => new Date(a.kickoff) - new Date(b.kickoff));
+  let H = 0, M = 0, hit = 0, run = 0, best = 0, pts = 0; const leg = {}; const last = [];
+  ds.forEach(d => {
+    pts += 10;
+    if (d.res > 0) { H++; pts += 15; run++; if (run > best) best = run; } else if (d.res < 0) { M++; run = 0; }
+    if (d.human_ok) hit++;
+    const c = d.comp || ''; if (c) { leg[c] = leg[c] || { n: 0, h: 0 }; leg[c].n++; if (d.human_ok) leg[c].h++; }
+    last.push(d.res);
+  });
+  let spec = null, sb = -1;
+  Object.keys(leg).forEach(k => { if (leg[k].n >= 5) { const r = leg[k].h / leg[k].n; if (r > sb) { sb = r; spec = k; } } });
+  const n = ds.length;
+  return { n, H, M, hitPct: n ? Math.round(hit / n * 100) : null, best, streak: run, spec, pts, last: last.slice(-7).reverse(), measured: n >= GAME_MEASURE_MIN, min: GAME_MEASURE_MIN };
+}
+app.post('/game/join', rateLimit, async (req, res) => {
+  try {
+    if (!(await ensureGame())) return res.status(503).json({ ok: false });
+    const code = gCode(), pid = 'p' + crypto.randomBytes(5).toString('hex');
+    const nb = crypto.randomBytes(2); const nick = 'P-' + G_ALPHA[nb[0] % 31] + G_ALPHA[nb[1] % 31] + (10 + (nb[0] * 7 + nb[1]) % 90);
+    const emblem = crypto.randomBytes(1)[0] % 12;
+    await sql(`INSERT INTO sc_players (pid, code_hash, nick, emblem) VALUES ($1,$2,$3,$4)`, [pid, gHash(code), nick, emblem]);
+    res.json({ ok: true, pid, nick, emblem, code: gFmt(code) });
+  } catch (e) { res.status(500).json({ ok: false }); }
+});
+app.post('/game/restore', rateLimit, async (req, res) => {
+  try {
+    if (!(await ensureGame())) return res.status(503).json({ ok: false });
+    const code = gNorm(req.body && req.body.code);
+    if (code.length !== 12) return res.status(400).json({ ok: false, error: 'code' });
+    const r = await sql(`SELECT pid, nick, emblem FROM sc_players WHERE code_hash=$1`, [gHash(code)]);
+    if (!r.length) return res.status(404).json({ ok: false, error: 'unknown' });
+    res.json({ ok: true, pid: r[0].pid, nick: r[0].nick, emblem: r[0].emblem, code: gFmt(code) });
+  } catch (e) { res.status(500).json({ ok: false }); }
+});
+app.get('/game/state', rateLimit, async (req, res) => {
+  try {
+    if (!(await ensureGame())) return res.status(503).json({ ok: false });
+    const me = await gAuth(req);
+    if (!me) return res.status(401).json({ ok: false, error: 'auth' });
+    await gameSettle();
+    const now = Date.now();
+    const grid = await sql(`SELECT fixture_id, kickoff, home, away, comp FROM sc_grid WHERE kickoff > now() ORDER BY kickoff ASC LIMIT 20`);
+    const duels = await sql(`SELECT fixture_id, kickoff, home, away, comp, pick, machine_pick, peeked, status, home_goals, away_goals, outcome, human_ok, machine_ok, res, locked_at FROM sc_duels WHERE pid=$1 ORDER BY kickoff DESC LIMIT 80`, [me.pid]);
+    const mine = {}; duels.forEach(d => { mine[d.fixture_id] = d; });
+    const stats = gStats(duels);
+    const open = duels.filter(d => d.status === 'OPEN').length;
+    const crowd = (await sql(`SELECT COUNT(*)::int AS n, COALESCE(SUM(CASE WHEN res>0 THEN 1 ELSE 0 END),0)::int AS h, COALESCE(SUM(CASE WHEN res<0 THEN 1 ELSE 0 END),0)::int AS m FROM sc_duels WHERE status='SETTLED' AND peeked=false AND settled_at > now() - interval '7 days'`))[0] || { n: 0, h: 0, m: 0 };
+    res.json({
+      ok: true, player: { pid: me.pid, nick: me.nick, emblem: me.emblem },
+      grid: grid.map(g => ({ id: g.fixture_id, ko: g.kickoff, home: g.home, away: g.away, comp: g.comp, mine: mine[g.fixture_id] ? mine[g.fixture_id].pick : null })),
+      duels: duels.map(d => ({
+        id: d.fixture_id, ko: d.kickoff, home: d.home, away: d.away, comp: d.comp, pick: d.pick, status: d.status, peeked: !!d.peeked,
+        machine: new Date(d.kickoff).getTime() <= now ? d.machine_pick : null, // jamais avant le coup d'envoi
+        score: d.status === 'SETTLED' ? d.home_goals + '-' + d.away_goals : null, outcome: d.status === 'SETTLED' ? d.outcome : null, res: d.status === 'SETTLED' ? d.res : null
+      })),
+      stats, open, openMax: GAME_OPEN_MAX,
+      crowd: crowd.n >= GAME_MEASURE_MIN ? { n: crowd.n, humanPct: Math.round(crowd.h / crowd.n * 100), machinePct: Math.round(crowd.m / crowd.n * 100) } : { n: crowd.n }
+    });
+  } catch (e) { console.warn('[GAME] state:', e.message); res.status(500).json({ ok: false }); }
+});
+app.post('/game/lock', rateLimit, async (req, res) => {
+  try {
+    if (!(await ensureGame())) return res.status(503).json({ ok: false });
+    const me = await gAuth(req);
+    if (!me) return res.status(401).json({ ok: false, error: 'auth' });
+    const b = req.body || {};
+    const fid = parseInt(b.fixture_id, 10), pick = String(b.pick || '');
+    if (!(fid > 0) || !['1', 'X', '2'].includes(pick)) return res.status(400).json({ ok: false, error: 'bad' });
+    const ex = await sql(`SELECT pick FROM sc_duels WHERE pid=$1 AND fixture_id=$2`, [me.pid, fid]);
+    if (ex.length) return res.json({ ok: true, already: true });          // un choix verrouille ne change jamais
+    const g = await sql(`SELECT fixture_id, kickoff, home, away, comp, league_id FROM sc_grid WHERE fixture_id=$1`, [fid]);
+    if (!g.length) return res.status(404).json({ ok: false, error: 'not_in_grid' });
+    if (new Date(g[0].kickoff).getTime() <= Date.now() + 30000) return res.status(409).json({ ok: false, error: 'started' });
+    const open = await sql(`SELECT COUNT(*)::int AS n FROM sc_duels WHERE pid=$1 AND status='OPEN'`, [me.pid]);
+    if (open[0].n >= GAME_OPEN_MAX) return res.status(409).json({ ok: false, error: 'limit' });
+    const l = await sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid]);
+    if (!l.length || l[0].status || !l[0].pick) return res.status(409).json({ ok: false, error: 'no_machine' });
+    await sql(`INSERT INTO sc_duels (pid, fixture_id, kickoff, home, away, comp, league_id, pick, machine_pick, peeked) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (pid, fixture_id) DO NOTHING`,
+      [me.pid, fid, g[0].kickoff, g[0].home, g[0].away, g[0].comp, g[0].league_id, pick, gPickOf(l[0].pick), !!b.peeked]);
+    res.json({ ok: true });
+  } catch (e) { console.warn('[GAME] lock:', e.message); res.status(500).json({ ok: false }); }
+});
+
+// Grille du jour : au plus 8 matchs a venir (22 h), uniquement ceux ou la machine a de VRAIES donnees (choix deja inscrit au registre).
+const _gridFail = new Map();
+let _gridBusy = false;
+const gSleep = ms => new Promise(r => setTimeout(r, ms));
+async function gridBuild() {
+  if (_gridBusy) return { skipped: true };
+  _gridBusy = true;
+  const st = { ajoutes: 0, essais: 0 };
+  try {
+    if (!sql || !APISPORTS_KEY || !(await ensureGame()) || !(await ensureLedger())) return st;
+    await sql(`DELETE FROM sc_grid WHERE kickoff < now() - interval '2 days'`);
+    const cur = await sql(`SELECT fixture_id FROM sc_grid WHERE kickoff > now()`);
+    let need = GAME_GRID_TARGET - cur.length;
+    if (need <= 0) return st;
+    const have = new Set(cur.map(x => x.fixture_id));
+    const fr = await fetch('http://127.0.0.1:' + PORT + '/fixtures');
+    const fj = await fr.json();
+    const now = Date.now();
+    const cands = ((fj && fj.matches) || []).filter(m => m.sport === 'foot' && Number(m.fixtureId) > 0 && !m.isLive && m.dateUTC &&
+      new Date(m.dateUTC).getTime() > now + 45 * 60000 && new Date(m.dateUTC).getTime() < now + 22 * 3600000 && !have.has(Number(m.fixtureId)))
+      .sort((a, b) => {
+        const pa = GAME_PRIORITY.indexOf(a.leagueId), pb = GAME_PRIORITY.indexOf(b.leagueId);
+        const ra = pa < 0 ? 999 : pa, rb = pb < 0 ? 999 : pb;
+        return ra - rb || new Date(a.dateUTC) - new Date(b.dateUTC);
+      });
+    for (const m of cands) {
+      if (need <= 0 || st.essais >= 5) break;
+      const fid = Number(m.fixtureId);
+      const f = _gridFail.get(fid); if (f && Date.now() - f < 3 * 3600000) continue;
+      let l = await sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid]);
+      if (!l.length) {
+        st.essais++;
+        try {
+          const ad = { userLang: 'en', sport: 'football', home: m.home, away: m.away, competition: m.competition || '', date: m.dateUTC,
+            isDerbyOrRivalry: false, isMinorLeague: false, homeRank: null, awayRank: null,
+            environment: { travelTimeHours: 0, weatherCondition: 'clear', temperatureCelsius: 20, baseballWindDirection: 'none', homeLastMatchHoursAgo: null, awayLastMatchHoursAgo: null },
+            context: { homeCrisis: false, awayCrisis: false, homeNewCoachThisWeek: false, awayNewCoachThisWeek: false },
+            homeAbsences: {}, awayAbsences: {}, homeSubDepth: {}, awaySubDepth: {}, sportSpecific: {}, homeTitleRace: false, homeRelegation: false,
+            awayTitleRace: false, awayRelegation: false, homeWinStreak: 0, awayWinStreak: 0, advancedMetrics: {}, h2hSameVenue: false, h2hHomeWinRate: null };
+          await fetch('http://127.0.0.1:' + PORT + '/analyze-match', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiData: ad, odds: null, oddsOutcome: 'home' }) });
+        } catch (e) { /* on verifie le registre juste apres */ }
+        await gSleep(6500); // respecte la limite de requetes (12 par minute)
+        l = await sql(`SELECT pick, status FROM sc_ledger WHERE fixture_id=$1`, [fid]);
+      }
+      if (l.length && l[0].pick && !l[0].status) {
+        await sql(`INSERT INTO sc_grid (fixture_id, kickoff, home, away, comp, league_id) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (fixture_id) DO NOTHING`,
+          [fid, new Date(m.dateUTC).toISOString(), m.home, m.away, m.competition || null, m.leagueId || null]);
+        st.ajoutes++; need--;
+      } else _gridFail.set(fid, Date.now());
+    }
+    return st;
+  } catch (e) { console.warn('[GAME] grille ignoree:', e.message); return st; }
+  finally { _gridBusy = false; }
+}
+function startGameJobs() {
+  if (!sql) return;
+  setInterval(() => { gridBuild(); }, 30 * 60 * 1000);
+  setInterval(() => { gameSettle(true); }, 10 * 60 * 1000);
+  setTimeout(() => { gridBuild(); }, 150 * 1000);
+}
+
 app.listen(PORT, () => {
   try { startLedgerJobs(); } catch (e) { console.warn('[LEDGER] taches non demarrees:', e.message); }
+  try { startGameJobs(); } catch (e) { console.warn('[GAME] taches non demarrees:', e.message); }
+  try { startUsLedgerJobs(); } catch (e) { console.warn('[LEDGER-US] taches non demarrees:', e.message); }
   console.log('SUPERCOACH API v9.3 — port '+PORT);
   setTimeout(()=>{
     fetchAllESPN(['foot','basket','baseball']).then(()=>console.log('[WARMUP] ESPN OK'));
