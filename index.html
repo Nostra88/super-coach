@@ -2343,6 +2343,18 @@ mask:radial-gradient(circle 10px at 0 var(--n),transparent 98%,#000) left/51% 10
 .g-list{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .tk.pop{animation:tkpop .35s cubic-bezier(.2,.9,.3,1.2)}@keyframes tkpop{0%{transform:scale(.9);opacity:0}100%{transform:scale(1);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tk-top .tk-l,.tk-st.go,.g-card.sealing .tk{animation:none}.tk-st.go{opacity:1}}
+
+.gh-btns{display:flex;gap:8px;align-items:center}
+.gh-q{font-family:'Bebas Neue',Impact,sans-serif;font-size:20px;line-height:1;color:#FFC933}
+.gh-st{display:flex;align-items:flex-start;gap:14px;margin:0 0 20px}
+.gh-n{font-family:'Bebas Neue',Impact,sans-serif;font-size:52px;line-height:.9;font-style:italic;transform:skewX(-10deg);min-width:34px;text-align:center}
+.gh-t{font-size:16px;font-weight:800;color:#f1fff3;margin:0 0 3px}
+.gh-s{font-size:13px;line-height:1.45;color:#9DB5A5;margin:0}
+.gh-row{display:flex;gap:8px;margin:4px 0 14px}
+.gh-sp{flex:1;min-width:0;padding:10px 4px;border-radius:8px;text-align:center;font-size:11px;font-weight:900;letter-spacing:.5px;line-height:1.15;display:flex;align-items:center;justify-content:center}
+.gh-sp.y{background:#0b8043;color:#f1fff3}.gh-sp.m{background:#b8163a;color:#f1fff3}.gh-sp.l{border:1.5px solid #FFC933;color:#FFC933}
+.gh-ft{font-size:13px;line-height:1.5;color:#9DB5A5;text-align:center;margin:0 0 18px}
+.card-svg+.duel-btn{margin-top:18px}
 </style>
 </head>
 <body>
@@ -2399,7 +2411,8 @@ mask:radial-gradient(circle 10px at 0 var(--n),transparent 98%,#000) left/51% 10
     <div class="sheet-handle"></div>
     <div class="sheet-hdr">
       <div class="sheet-title">MAN VS MACHINE</div>
-      <button class="sheet-close" onclick="closeSheet('duelModal')"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+      <div class="gh-btns"><button class="sheet-close gh-q" id="ghQ" onclick="openHow()" aria-label="?">?</button>
+      <button class="sheet-close" onclick="closeSheet('duelModal')"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></div>
     </div>
     <div id="duelBar" style="flex-shrink:0"></div>
     <div class="sheet-body" id="duelBody"></div>
@@ -2409,6 +2422,17 @@ mask:radial-gradient(circle 10px at 0 var(--n),transparent 98%,#000) left/51% 10
       <div class="duel-pop-hdr"><div class="sheet-title">MAN VS MACHINE</div><button class="sheet-close" onclick="duelPopClose()"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></div>
       <div id="duelPopBody"></div>
     </div>
+  </div>
+</div>
+
+<div class="overlay" id="howModal">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr">
+      <div class="sheet-title" id="howTitle">HOW IT WORKS</div>
+      <button class="sheet-close" onclick="closeSheet('howModal')"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+    </div>
+    <div class="sheet-body" id="howBody"></div>
   </div>
 </div>
 
@@ -6556,7 +6580,7 @@ function applyLang2(){
   var ch=document.getElementById('cardHomeLbl'); if(ch) ch.textContent=tx('cBtn'); var ct=document.getElementById('cardTitle'); if(ct) ct.textContent=tx('cBtn');
   var pl=document.getElementById('profilePlanDisplay'); if(pl && /^(FREE|GRATUIT|GRATIS|GRÁTIS|KOSTENLOS|مجاني)$/i.test(pl.textContent.trim())) pl.textContent=lg2('plFree');
 }
-var SCX={"pAbsNC": ["NOT COVERED by the source", "NON COUVERT par la source", "NO CUBIERTO por la fuente", "NÃO COBERTO pela fonte", "NON COPERTO dalla fonte", "NICHT ABGEDECKT von der Quelle", "غير مغطى من المصدر"], "pAbs0": ["None reported by the source", "Aucune signalée par la source", "Ninguna notificada por la fuente", "Nenhuma informada pela fonte", "Nessuna segnalata dalla fonte", "Keine von der Quelle gemeldet", "لا شيء معلن من المصدر"], "lTitle": ["SUPERCOACH LEDGER", "REGISTRE SUPERCOACH", "REGISTRO SUPERCOACH", "REGISTO SUPERCOACH", "REGISTRO SUPERCOACH", "SUPERCOACH-REGISTER", "سجل SUPERCOACH"], "lGraded": ["Matches graded", "Matchs notés", "Partidos calificados", "Jogos avaliados", "Partite valutate", "Bewertete Spiele", "مباريات مقيَّمة"], "lPend": ["Awaiting result", "En attente du résultat", "A la espera del resultado", "A aguardar resultado", "In attesa del risultato", "Ergebnis ausstehend", "بانتظار النتيجة"], "lBrier": ["Brier score (lower is better)", "Score de Brier (plus bas = mieux)", "Puntuación Brier (menor = mejor)", "Pontuação Brier (menor = melhor)", "Punteggio Brier (più basso = meglio)", "Brier-Score (niedriger = besser)", "درجة برير (الأقل أفضل)"], "lFav": ["Always picking the favourite", "Toujours le favori du marché", "Siempre el favorito del mercado", "Sempre o favorito do mercado", "Sempre il favorito del mercato", "Immer der Marktfavorit", "دائمًا المرشح الأول"], "pAna": ["ANALYSIS", "ANALYSE", "ANÁLISIS", "ANÁLISE", "ANALISI", "ANALYSE", "التحليل"], "pTab": ["STANDINGS", "CLASSEMENT", "CLASIFICACIÓN", "CLASSIFICAÇÃO", "CLASSIFICA", "TABELLE", "الترتيب"], "pForm": ["FORM (LAST 5)", "FORME (5 DERNIERS)", "FORMA (ÚLTIMOS 5)", "FORMA (ÚLTIMOS 5)", "FORMA (ULTIMI 5)", "FORM (LETZTE 5)", "الأداء (آخر 5)"], "pAbs": ["REPORTED ABSENCES", "ABSENCES SIGNALÉES", "BAJAS NOTIFICADAS", "AUSÊNCIAS INFORMADAS", "ASSENZE SEGNALATE", "GEMELDETE AUSFÄLLE", "الغيابات المعلنة"], "cTitle": ["PERCENTAGE RELIABILITY", "FIABILITÉ DES POURCENTAGES", "FIABILIDAD DE LOS PORCENTAJES", "FIABILIDADE DAS PERCENTAGENS", "AFFIDABILITÀ DELLE PERCENTUALI", "ZUVERLÄSSIGKEIT DER PROZENTWERTE", "موثوقية النسب"], "cAnn": ["stated", "annoncé", "anunciado", "anunciado", "dichiarato", "angegeben", "المعلن"], "cReal": ["actual", "réel", "real", "real", "reale", "tatsächlich", "الفعلي"], "cSmall": ["Sample too small to conclude (under 30 graded matches).", "Échantillon trop petit pour conclure (moins de 30 matchs notés).", "Muestra demasiado pequeña para concluir (menos de 30 partidos).", "Amostra pequena demais para concluir (menos de 30 jogos).", "Campione troppo piccolo (meno di 30 partite).", "Stichprobe zu klein (unter 30 Spiele).", "عينة صغيرة جدًا للحكم (أقل من 30 مباراة)."], "avgC": ["AVG CONFIDENCE", "CONFIANCE MOY.", "CONFIANZA MEDIA", "CONFIANÇA MÉDIA", "FIDUCIA MEDIA", "Ø VERTRAUEN", "متوسط الثقة"], "sPh": ["Search a team or competition…", "Rechercher une équipe ou une compétition…", "Buscar un equipo o competición…", "Pesquisar equipa ou competição…", "Cerca squadra o competizione…", "Team oder Wettbewerb suchen…", "ابحث عن فريق أو بطولة…"], "nIn": ["This match is not in today's list (football). Search it in the Today tab.", "Ce match n'est pas dans la liste du jour (football). Cherche-le dans l'onglet Today avec la barre de recherche.", "Este partido no está en la lista de hoy (fútbol). Búscalo en la pestaña Today.", "Este jogo não está na lista de hoje (futebol). Procura-o no separador Today.", "Questa partita non è nella lista di oggi (calcio). Cercala nella scheda Today.", "Dieses Spiel steht nicht in der heutigen Liste (Fußball). Suche es im Tab Today.", "هذه المباراة ليست في قائمة اليوم (كرة القدم). ابحث عنها في تبويب Today."], "pMkt": ["MARKET (NO MARGIN)", "MARCHÉ (SANS MARGE)", "MERCADO (SIN MARGEN)", "MERCADO (SEM MARGEM)", "MERCATO (SENZA MARGINE)", "MARKT (OHNE MARGE)", "السوق (بدون هامش)"], "pGap": ["GAP WITH THE MARKET", "ÉCART AVEC LE MARCHÉ", "DIFERENCIA CON EL MERCADO", "DIFERENÇA COM O MERCADO", "SCARTO DAL MERCATO", "ABWEICHUNG VOM MARKT", "الفرق عن السوق"], "pGapTxt": ["We say {a}%, the market {b}%. A big gap is a reason to double-check, not a betting signal.", "Nous disons {a} %, le marché {b} %. Un gros écart invite à revérifier, ce n'est pas un signal de pari.", "Decimos {a} %, el mercado {b} %. Una gran diferencia invita a revisar, no es una señal de apuesta.", "Dizemos {a} %, o mercado {b} %. Uma grande diferença pede verificação, não é um sinal de aposta.", "Noi diciamo {a} %, il mercato {b} %. Un grande scarto invita a ricontrollare, non è un segnale di scommessa.", "Wir sagen {a} %, der Markt {b} %. Eine große Abweichung ist ein Grund zur Nachprüfung, kein Wettsignal.", "نحن نقول {a}٪ والسوق {b}٪. الفرق الكبير سبب للتحقق مجددًا وليس إشارة للمراهنة."], "lMkt": ["Market Brier (same matches)", "Brier du marché (mêmes matchs)", "Brier del mercado (mismos partidos)", "Brier do mercado (mesmos jogos)", "Brier del mercato (stesse partite)", "Markt-Brier (gleiche Spiele)", "برير السوق (المباريات نفسها)"], "lMine": ["Our Brier (same matches)", "Notre Brier (mêmes matchs)", "Nuestro Brier (mismos partidos)", "O nosso Brier (mesmos jogos)", "Il nostro Brier (stesse partite)", "Unser Brier (gleiche Spiele)", "برير لدينا (المباريات نفسها)"], "lClv": ["Odds move toward our pick", "Les cotes bougent vers notre choix", "Las cuotas se mueven hacia nuestra elección", "As odds movem-se para a nossa escolha", "Le quote si muovono verso la nostra scelta", "Quoten bewegen sich zu unserer Wahl", "الأسعار تتحرك نحو اختيارنا"]};
+var SCX={"jNote":["Your own analyses on this phone, partly graded by hand. The ledger above is the reference.","Tes propres analyses sur ce téléphone, notées en partie à la main. Le registre ci-dessus fait foi.","Tus propios análisis en este móvil, calificados en parte a mano. El registro de arriba es la referencia.","As tuas próprias análises neste telemóvel, avaliadas em parte à mão. O registo acima é a referência.","Le tue analisi su questo telefono, valutate in parte a mano. Il registro qui sopra è il riferimento.","Deine eigenen Analysen auf diesem Handy, teils von Hand bewertet. Maßgeblich ist das Register oben.","تحليلاتك على هذا الهاتف، يُقيَّم جزء منها يدويًا. السجل أعلاه هو المرجع."],"mOne":["match","match","partido","jogo","partita","Spiel","مباراة"],"pAbsNC": ["NOT COVERED by the source", "NON COUVERT par la source", "NO CUBIERTO por la fuente", "NÃO COBERTO pela fonte", "NON COPERTO dalla fonte", "NICHT ABGEDECKT von der Quelle", "غير مغطى من المصدر"], "pAbs0": ["None reported by the source", "Aucune signalée par la source", "Ninguna notificada por la fuente", "Nenhuma informada pela fonte", "Nessuna segnalata dalla fonte", "Keine von der Quelle gemeldet", "لا شيء معلن من المصدر"], "lTitle": ["SUPERCOACH LEDGER", "REGISTRE SUPERCOACH", "REGISTRO SUPERCOACH", "REGISTO SUPERCOACH", "REGISTRO SUPERCOACH", "SUPERCOACH-REGISTER", "سجل SUPERCOACH"], "lGraded": ["Matches graded", "Matchs notés", "Partidos calificados", "Jogos avaliados", "Partite valutate", "Bewertete Spiele", "مباريات مقيَّمة"], "lPend": ["Awaiting result", "En attente du résultat", "A la espera del resultado", "A aguardar resultado", "In attesa del risultato", "Ergebnis ausstehend", "بانتظار النتيجة"], "lBrier": ["Brier score (lower is better)", "Score de Brier (plus bas = mieux)", "Puntuación Brier (menor = mejor)", "Pontuação Brier (menor = melhor)", "Punteggio Brier (più basso = meglio)", "Brier-Score (niedriger = besser)", "درجة برير (الأقل أفضل)"], "lFav": ["Always picking the favourite", "Toujours le favori du marché", "Siempre el favorito del mercado", "Sempre o favorito do mercado", "Sempre il favorito del mercato", "Immer der Marktfavorit", "دائمًا المرشح الأول"], "pAna": ["ANALYSIS", "ANALYSE", "ANÁLISIS", "ANÁLISE", "ANALISI", "ANALYSE", "التحليل"], "pTab": ["STANDINGS", "CLASSEMENT", "CLASIFICACIÓN", "CLASSIFICAÇÃO", "CLASSIFICA", "TABELLE", "الترتيب"], "pForm": ["FORM (LAST 5)", "FORME (5 DERNIERS)", "FORMA (ÚLTIMOS 5)", "FORMA (ÚLTIMOS 5)", "FORMA (ULTIMI 5)", "FORM (LETZTE 5)", "الأداء (آخر 5)"], "pAbs": ["REPORTED ABSENCES", "ABSENCES SIGNALÉES", "BAJAS NOTIFICADAS", "AUSÊNCIAS INFORMADAS", "ASSENZE SEGNALATE", "GEMELDETE AUSFÄLLE", "الغيابات المعلنة"], "cTitle": ["PERCENTAGE RELIABILITY", "FIABILITÉ DES POURCENTAGES", "FIABILIDAD DE LOS PORCENTAJES", "FIABILIDADE DAS PERCENTAGENS", "AFFIDABILITÀ DELLE PERCENTUALI", "ZUVERLÄSSIGKEIT DER PROZENTWERTE", "موثوقية النسب"], "cAnn": ["stated", "annoncé", "anunciado", "anunciado", "dichiarato", "angegeben", "المعلن"], "cReal": ["actual", "réel", "real", "real", "reale", "tatsächlich", "الفعلي"], "cSmall": ["Sample too small to conclude (under 30 graded matches).", "Échantillon trop petit pour conclure (moins de 30 matchs notés).", "Muestra demasiado pequeña para concluir (menos de 30 partidos).", "Amostra pequena demais para concluir (menos de 30 jogos).", "Campione troppo piccolo (meno di 30 partite).", "Stichprobe zu klein (unter 30 Spiele).", "عينة صغيرة جدًا للحكم (أقل من 30 مباراة)."], "avgC": ["AVG CONFIDENCE", "CONFIANCE MOY.", "CONFIANZA MEDIA", "CONFIANÇA MÉDIA", "FIDUCIA MEDIA", "Ø VERTRAUEN", "متوسط الثقة"], "sPh": ["Search a team or competition…", "Rechercher une équipe ou une compétition…", "Buscar un equipo o competición…", "Pesquisar equipa ou competição…", "Cerca squadra o competizione…", "Team oder Wettbewerb suchen…", "ابحث عن فريق أو بطولة…"], "nIn": ["This match is not in today's list (football). Search it in the Today tab.", "Ce match n'est pas dans la liste du jour (football). Cherche-le dans l'onglet Today avec la barre de recherche.", "Este partido no está en la lista de hoy (fútbol). Búscalo en la pestaña Today.", "Este jogo não está na lista de hoje (futebol). Procura-o no separador Today.", "Questa partita non è nella lista di oggi (calcio). Cercala nella scheda Today.", "Dieses Spiel steht nicht in der heutigen Liste (Fußball). Suche es im Tab Today.", "هذه المباراة ليست في قائمة اليوم (كرة القدم). ابحث عنها في تبويب Today."], "pMkt": ["MARKET (NO MARGIN)", "MARCHÉ (SANS MARGE)", "MERCADO (SIN MARGEN)", "MERCADO (SEM MARGEM)", "MERCATO (SENZA MARGINE)", "MARKT (OHNE MARGE)", "السوق (بدون هامش)"], "pGap": ["GAP WITH THE MARKET", "ÉCART AVEC LE MARCHÉ", "DIFERENCIA CON EL MERCADO", "DIFERENÇA COM O MERCADO", "SCARTO DAL MERCATO", "ABWEICHUNG VOM MARKT", "الفرق عن السوق"], "pGapTxt": ["We say {a}%, the market {b}%. A big gap is a reason to double-check, not a betting signal.", "Nous disons {a} %, le marché {b} %. Un gros écart invite à revérifier, ce n'est pas un signal de pari.", "Decimos {a} %, el mercado {b} %. Una gran diferencia invita a revisar, no es una señal de apuesta.", "Dizemos {a} %, o mercado {b} %. Uma grande diferença pede verificação, não é um sinal de aposta.", "Noi diciamo {a} %, il mercato {b} %. Un grande scarto invita a ricontrollare, non è un segnale di scommessa.", "Wir sagen {a} %, der Markt {b} %. Eine große Abweichung ist ein Grund zur Nachprüfung, kein Wettsignal.", "نحن نقول {a}٪ والسوق {b}٪. الفرق الكبير سبب للتحقق مجددًا وليس إشارة للمراهنة."], "lMkt": ["Market Brier (same matches)", "Brier du marché (mêmes matchs)", "Brier del mercado (mismos partidos)", "Brier do mercado (mesmos jogos)", "Brier del mercato (stesse partite)", "Markt-Brier (gleiche Spiele)", "برير السوق (المباريات نفسها)"], "lMine": ["Our Brier (same matches)", "Notre Brier (mêmes matchs)", "Nuestro Brier (mismos partidos)", "O nosso Brier (mesmos jogos)", "Il nostro Brier (stesse partite)", "Unser Brier (gleiche Spiele)", "برير لدينا (المباريات نفسها)"], "lClv": ["Odds move toward our pick", "Les cotes bougent vers notre choix", "Las cuotas se mueven hacia nuestra elección", "As odds movem-se para a nossa escolha", "Le quote si muovono verso la nostra scelta", "Quoten bewegen sich zu unserer Wahl", "الأسعار تتحرك نحو اختيارنا"]};
 function tx(k){var i=['en','fr','es','pt','it','de','ar'].indexOf(typeof lang!=='undefined'?lang:'en');if(i<0)i=0;return (SCX[k]||[k])[i];}
 Object.assign(SCX,{
 "dBtn":["MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE","MAN VS MACHINE"],
@@ -6920,13 +6944,13 @@ function openROI(){
   var roi=tu>0?((tok/tv*tu-tu)/tu*100).toFixed(1):null;
   var avgc=0,nc=0; hist.forEach(function(h){h.matches.forEach(function(m){if(m.verified!==null){avgc+=m.confidence||0;nc++;}});}); avgc=nc?Math.round(avgc/nc):0;
   var roiBlock=tv>0?
-    '<div class="roi-overview"><div class="roi-ov-title">'+t('journalTitle')+'</div><div class="roi-grid">'+
+    '<div class="roi-overview"><div class="roi-ov-title">'+t('journalTitle')+'</div><div class="roi-hint">'+tx('jNote')+'</div><div class="roi-grid">'+
     '<div class="roi-stat"><div class="roi-stat-num" style="color:#4ade80">'+tv+'</div><div class="roi-stat-lbl">'+t('roiVerified')+'</div></div>'+
     '<div class="roi-stat"><div class="roi-stat-num" style="color:var(--text3)">'+avgc+'%</div><div class="roi-stat-lbl">'+tx('avgC')+'</div></div>'+
     '<div class="roi-stat"><div class="roi-stat-num" style="color:var(--gold2)">'+wr+'%</div><div class="roi-stat-lbl">'+t('roiWinRate')+'</div></div>'+
     '<div class="roi-stat"><div class="roi-stat-num" style="color:var(--text3)">'+tu+'u</div><div class="roi-stat-lbl">'+t('roiUnitsBet')+'</div></div>'+
     '</div><div class="roi-hint">'+t('roiTapHint2')+'</div></div>':
-    '<div class="roi-overview"><div class="roi-ov-title">'+t('journalTitle')+'</div><div class="roi-hint">'+t('roiTapHint2')+'</div></div>';
+    '<div class="roi-overview"><div class="roi-ov-title">'+t('journalTitle')+'</div><div class="roi-hint">'+tx('jNote')+'</div><div class="roi-hint">'+t('roiTapHint2')+'</div></div>';
   var items=hist.map(function(h,hi){
     var ms=h.matches.map(function(m,mi){
       var type=getType(m.result);var sp=getSport(m.sport_id);
@@ -6936,11 +6960,11 @@ function openROI(){
     return '<div class="hist-entry"><div class="hist-hdr">'+
       '<span class="hist-date">'+h.date+'</span>'+
       '<div class="hist-info"><span class="hist-mode '+(h.mode||'pre')+'">'+(h.mode==='live'?t('roiLiveLabel'):t('roiPreLabel'))+'</span>'+
-      '<span class="hist-cnt">'+h.matches.length+' '+t('roiMatchesLabel')+'</span></div></div>'+
+      '<span class="hist-cnt">'+h.matches.length+' '+(h.matches.length===1?tx('mOne'):t('roiMatchesLabel'))+'</span></div></div>'+
       (ms?'<div class="hist-matches">'+ms+'</div>':'')+
     '</div>';
   }).join('');
-  body.innerHTML='<div id="ledgerBlock"></div>'+roiBlock+calibBlock(hist)+items+'<button class="hist-clear" onclick="clearHist()">'+t('clearHistory')+'</button>';
+  body.innerHTML='<div id="ledgerBlock"></div>'+roiBlock+items+'<button class="hist-clear" onclick="clearHist()">'+t('clearHistory')+'</button>';
   openSheet('roiModal');
   loadLedger();
 }
@@ -6968,7 +6992,12 @@ function loadLedger(){
       h+=row(tx('lClv'),'<b>'+(cp>0?'+':'')+cp+' pts</b> <span style="opacity:.55">('+d.market.clv_pos_pct+'% · '+d.market.clv_n+')</span>');
     }
     if(d.graded<30) h+='<div style="font-size:11px;opacity:.6;margin-top:6px">'+tx('cSmall')+'</div>';
-    el.innerHTML=h+'</div>';
+    var bk='';
+    (d.buckets||[]).forEach(function(b){
+      bk+=row(b.lo+'–'+b.hi+'%','<span>'+tx('cAnn')+' '+b.stated+'% · '+tx('cReal')+' <b>'+b.actual+'%</b> <span style="opacity:.55">('+b.n+')</span></span>');
+    });
+    if(bk){ bk='<div class="roi-overview"><div class="roi-ov-title">'+tx('cTitle')+'</div>'+bk+(d.graded<30?'<div style="font-size:11px;opacity:.6;margin-top:6px">'+tx('cSmall')+'</div>':'')+'</div>'; }
+    el.innerHTML=h+'</div>'+bk;
   };
   var last='';
   try{ var c=localStorage.getItem('sc_ledger_cache'); if(c){ last=c; paint(JSON.parse(c)); } }catch(e){}
@@ -7506,6 +7535,18 @@ function gBarHtml(s){
   return '<div class="duel-bar g-bar"><span class="g-rl">'+tx('gRule')+'</span><span class="g-cnt">'+s.open+' / '+s.openMax+'</span></div>'+(mid?'<div class="g-sub">'+mid+'</div>':'');
 }
 Object.assign(SCX,{"gLocked":["LOCKED","VERROUILLÉ","BLOQUEADO","BLOQUEADO","BLOCCATO","GESPERRT","مقفل"]});
+
+Object.assign(SCX,{"hTitle": ["HOW IT WORKS", "COMMENT ÇA MARCHE", "CÓMO FUNCIONA", "COMO FUNCIONA", "COME FUNZIONA", "SO FUNKTIONIERT'S", "كيف تعمل اللعبة"], "h1t": ["Pick the result", "Choisis le résultat", "Elige el resultado", "Escolhe o resultado", "Scegli il risultato", "Tippe das Ergebnis", "اختر النتيجة"], "h1s": ["Home, draw or away, on each match.", "Domicile, nul ou extérieur, sur chaque match.", "Local, empate o visitante, en cada partido.", "Casa, empate ou fora, em cada jogo.", "Casa, pareggio o trasferta, in ogni partita.", "Heimsieg, Remis oder Auswärtssieg, bei jedem Spiel.", "فوز المضيف أو تعادل أو فوز الضيف، في كل مباراة."], "h2t": ["Lock it in", "Verrouille ton choix", "Bloquea tu elección", "Bloqueia a tua escolha", "Blocca la tua scelta", "Sperre deinen Tipp", "ثبّت اختيارك"], "h2s": ["Sealed before kickoff. The machine locks its own.", "Scellé avant le coup d'envoi. La machine verrouille le sien.", "Sellada antes del inicio. La máquina bloquea la suya.", "Selada antes do apito inicial. A máquina bloqueia a dela.", "Sigillata prima del calcio d'inizio. La macchina blocca la sua.", "Versiegelt vor dem Anpfiff. Die Maschine sperrt ihren eigenen.", "يُختم قبل صافرة البداية. والآلة تثبّت اختيارها."], "h3t": ["See who scores", "Vois qui marque", "Mira quién marca", "Vê quem marca", "Guarda chi segna", "Sieh, wer punktet", "اعرف من يسجّل"], "h3s": ["Revealed after the final whistle.", "Révélé après le coup de sifflet final.", "Se revela tras el pitido final.", "Revelado depois do apito final.", "Rivelato dopo il fischio finale.", "Aufgedeckt nach dem Schlusspfiff.", "تظهر النتيجة بعد صافرة النهاية."], "hY": ["YOU SCORE", "TU MARQUES", "TÚ MARCAS", "TU MARCAS", "TU SEGNI", "DU PUNKTEST", "أنت تسجّل"], "hM": ["MACHINE SCORES", "LA MACHINE MARQUE", "LA MÁQUINA MARCA", "A MÁQUINA MARCA", "LA MACCHINA SEGNA", "MASCHINE PUNKTET", "الآلة تسجّل"], "hL": ["LEVEL", "ÉGALITÉ", "IGUALADOS", "EMPATE", "PARI", "GLEICHSTAND", "تعادل"], "hF": ["Only you right: you score. Only the machine right: it scores. Otherwise: level.", "Toi seul as raison : tu marques. La machine seule a raison : elle marque. Sinon : égalité.", "Solo tú aciertas: marcas. Solo la máquina acierta: marca ella. En otro caso: igualados.", "Só tu acertas: marcas. Só a máquina acerta: marca ela. Caso contrário: empate.", "Solo tu indovini: segni. Solo la macchina indovina: segna lei. Altrimenti: pari.", "Nur du liegst richtig: du punktest. Nur die Maschine liegt richtig: sie punktet. Sonst: Gleichstand.", "إذا أصبتَ وحدك تسجّل أنت. وإذا أصابت الآلة وحدها تسجّل هي. غير ذلك: تعادل."], "hOk": ["Got it", "Compris", "Entendido", "Entendi", "Ho capito", "Verstanden", "فهمت"]});
+function openHow(){
+  var st=function(n,c,t,sx){return '<div class="gh-st"><div class="gh-n" style="color:'+c+'">'+n+'</div><div><p class="gh-t">'+tx(t)+'</p><p class="gh-s">'+tx(sx)+'</p></div></div>';};
+  document.getElementById('howTitle').textContent=tx('hTitle');
+  document.getElementById('howBody').innerHTML=
+    st('1','#0b8043','h1t','h1s')+st('2','#FFC933','h2t','h2s')+st('3','#e0284f','h3t','h3s')+
+    '<div class="gh-row"><div class="gh-sp y">'+esc(tx('hY'))+'</div><div class="gh-sp m">'+esc(tx('hM'))+'</div><div class="gh-sp l">'+esc(tx('hL'))+'</div></div>'+
+    '<p class="gh-ft">'+esc(tx('hF'))+'</p>'+
+    '<button class="duel-btn" onclick="closeSheet(\'howModal\')">'+esc(tx('hOk'))+'</button>';
+  openSheet('howModal');
+}
 function gSeen(){try{var v=localStorage.getItem('sc_gseen');return v===null?null:JSON.parse(v);}catch(e){return [];}}
 function gMarkSeen(ids){try{var a=gSeen()||[];ids.forEach(function(i){if(a.indexOf(i)<0)a.push(i);});localStorage.setItem('sc_gseen',JSON.stringify(a.slice(-300)));}catch(e){}}
 function gLt(lbl,big,sc){return '<div class="tk-lt'+(sc?' tk-sc':'')+'"><span class="tk-lb">'+lbl+'</span><span class="tk-bg">'+big+'</span></div>';}
