@@ -1432,7 +1432,8 @@ app.get('/ledger', async (req, res) => {
       },
       total: rows.length, graded: graded.length, pending, hits,
       hit_rate: graded.length ? Math.round(hits / graded.length * 100) : null,
-      avg_confidence: graded.length ? Math.round(avg(graded.map(r => r.confidence))) : null,
+      avg_confidence: graded.filter(r => r.confidence > 1).length ? Math.round(avg(graded.filter(r => r.confidence > 1).map(r => r.confidence))) : null,
+      invalid_conf: rows.filter(r => r.confidence != null && r.confidence <= 1).length,
       brier: graded.length ? Math.round(avg(graded.map(r => r.brier || 0)) * 1000) / 1000 : null,
       brier_reference: 0.667,
       buckets,
@@ -2162,6 +2163,121 @@ function startUsLedgerJobs() {
   setTimeout(() => { usGrade(); }, 150 * 1000);
 }
 // Etat public de la mesure (aucun pourcentage de modele : seulement des comptes et des scores de mesure).
+// ── Diagnostic du registre : issues reelles contre nos probabilites et celles du marche (aucun chiffre invente) ──
+function ledgerCalib(rows) {
+  const n = rows.length;
+  const outOf = r => r.home_goals > r.away_goals ? 'H' : r.home_goals === r.away_goals ? 'D' : 'A';
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const p1 = v => v == null ? null : Math.round(v * 1000) / 10;
+  const num = v => (v == null ? 0 : Number(v));
+  const share = (arr, k) => arr.length ? p1(arr.filter(r => outOf(r) === k).length / arr.length) : null;
+  const pairs = rows.map(r => ({ r, m: demargin(r.close_h || r.odds_h, r.close_d || r.odds_d, r.close_a || r.odds_a) })).filter(x => x.m);
+  const rowsM = pairs.map(x => x.r), mk = pairs.map(x => x.m);
+  const outcomes = {
+    n,
+    actual: { home: share(rows, 'H'), draw: share(rows, 'D'), away: share(rows, 'A') },
+    we_said: { home: p1(avg(rows.map(r => num(r.p_home)))), draw: p1(avg(rows.map(r => num(r.p_draw)))), away: p1(avg(rows.map(r => num(r.p_away)))) },
+    market: mk.length ? {
+      n: mk.length,
+      actual: { home: share(rowsM, 'H'), draw: share(rowsM, 'D'), away: share(rowsM, 'A') },
+      said: { home: p1(avg(mk.map(m => m.pH))), draw: p1(avg(mk.map(m => m.pD))), away: p1(avg(mk.map(m => m.pA))) }
+    } : null
+  };
+  const by_pick = [['WIN_HOME', 'home'], ['DRAW', 'draw'], ['WIN_AWAY', 'away']].map(([k, name]) => {
+    const g = rows.filter(r => r.pick === k), h = g.filter(r => r.correct).length;
+    return { pick: name, n: g.length, hits: h, hit_pct: g.length ? p1(h / g.length) : null };
+  });
+  const comp = {}; rows.forEach(r => { const k = r.competition || '—'; (comp[k] = comp[k] || []).push(r); });
+  const by_comp = Object.keys(comp).map(k => {
+    const g = comp[k], h = g.filter(r => r.correct).length;
+    return { competition: k, n: g.length, hits: h, hit_pct: p1(h / g.length), reliable: g.length >= 10 };
+  }).sort((a, b) => b.n - a.n).slice(0, 15);
+  const pickProb = r => num(r.pick === 'WIN_HOME' ? r.p_home : r.pick === 'DRAW' ? r.p_draw : r.p_away);
+  const valid = rows.filter(r => r.confidence > 1);
+  const conf = {
+    n: valid.length, invalid: n - valid.length,
+    said_confidence: valid.length ? Math.round(avg(valid.map(r => Number(r.confidence)))) : null,
+    pick_probability: p1(avg(rows.map(pickProb))),
+    actual: n ? p1(rows.filter(r => r.correct).length / n) : null
+  };
+  const draw_is_top = rows.filter(r => num(r.p_draw) >= num(r.p_home) && num(r.p_draw) >= num(r.p_away)).length;
+  // Banc d'essai : memes matchs notes, avec cotes. Chaque variante est notee sur les resultats reels (plus bas = mieux).
+  const labRows = pairs.map(x => ({ p: [num(x.r.p_home), num(x.r.p_draw), num(x.r.p_away)], m: [x.m.pH, x.m.pD, x.m.pA], o: outOf(x.r) === 'H' ? 0 : outOf(x.r) === 'D' ? 1 : 2 }));
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const brierOf = (p, o) => p.reduce((t, v, i) => t + Math.pow(v - (i === o ? 1 : 0), 2), 0);
+  const llOf = (p, o) => -Math.log(Math.max(1e-6, p[o]));
+  const accOf = (p, o) => (p.indexOf(Math.max.apply(null, p)) === o ? 1 : 0);
+  const mixOf = (w, r) => r.p.map((v, i) => w * v + (1 - w) * r.m[i]);
+  const scoreOf = f => labRows.length ? {
+    brier: r3(avg(labRows.map(r => brierOf(f(r), r.o)))),
+    logloss: r3(avg(labRows.map(r => llOf(f(r), r.o)))),
+    acc: p1(avg(labRows.map(r => accOf(f(r), r.o))))
+  } : null;
+  let best = null;
+  if (labRows.length) for (let k = 0; k <= 20; k++) {
+    const w = k / 20, v = avg(labRows.map(r => brierOf(mixOf(w, r), r.o)));
+    if (!best || v < best.brier) best = { weight_model: w, brier: r3(v) };
+  }
+  const lab = {
+    n: labRows.length,
+    market: scoreOf(r => r.m),
+    model: scoreOf(r => r.p),
+    blends: [0.25, 0.5, 0.75].map(w => Object.assign({ weight_model: w }, scoreOf(r => mixOf(w, r)))),
+    random: scoreOf(() => [1 / 3, 1 / 3, 1 / 3]),
+    best_weight: best,
+    indicative: labRows.length < 100
+  };
+  return { n, outcomes, by_pick, by_comp, conf, draw_is_top, lab, small: n < 30 };
+}
+function ledgerCalibHtml(c) {
+  const e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const f = v => v == null ? '—' : v + ' %';
+  const row = cells => '<tr>' + cells.map((x, i) => '<td' + (i ? ' class="r"' : '') + '>' + e(x) + '</td>').join('') + '</tr>';
+  const o = c.outcomes, m = o.market;
+  let h = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Registre : diagnostic</title>' +
+    '<style>body{background:#050608;color:#e8f5ec;font:15px -apple-system,Helvetica,sans-serif;margin:16px}h2{font-size:13px;letter-spacing:2px;color:#FFC933;margin:24px 0 6px}table{width:100%;border-collapse:collapse}td,th{padding:7px 4px;border-bottom:1px solid #1c2a35;text-align:left;font-size:14px}th{color:#7fa08c;font-weight:600;font-size:12px}.r{text-align:right}.w{color:#FFC933;font-size:13px;margin:8px 0}.s{color:#7fa08c;font-size:12px;margin-top:6px}</style>';
+  h += '<h1 style="font-size:20px;margin:0 0 4px">Registre SUPERCOACH : diagnostic</h1><div class="s">' + c.n + ' matchs notés (90 minutes). Calculé sur les résultats réels, aucun chiffre estimé.</div>';
+  if (c.small) h += '<div class="w">Échantillon trop petit pour conclure (moins de 30 matchs notés).</div>';
+  h += '<h2>QUI GAGNE VRAIMENT</h2><table><tr><th></th><th class="r">Réel</th><th class="r">Nous</th>' + (m ? '<th class="r">Marché</th>' : '') + '</tr>';
+  [['Domicile', 'home'], ['Nul', 'draw'], ['Extérieur', 'away']].forEach(([lbl, k]) => { h += row(m ? [lbl, f(o.actual[k]), f(o.we_said[k]), f(m.said[k])] : [lbl, f(o.actual[k]), f(o.we_said[k])]); });
+  h += '</table>';
+  if (m) h += '<div class="s">Colonne Marché : ' + m.n + ' matchs avec cotes. Sur ces mêmes matchs, réel : domicile ' + f(m.actual.home) + ', nul ' + f(m.actual.draw) + ', extérieur ' + f(m.actual.away) + '.</div>';
+  h += '<div class="s">Matchs où le nul est notre issue la plus probable : ' + c.draw_is_top + ' sur ' + c.n + '.</div>';
+  h += '<h2>PAR TYPE DE CHOIX</h2><table><tr><th>Choix</th><th class="r">Matchs</th><th class="r">Réussis</th><th class="r">Taux</th></tr>';
+  c.by_pick.forEach(p => { h += row([{ home: 'Domicile', draw: 'Nul', away: 'Extérieur' }[p.pick], p.n, p.hits, f(p.hit_pct)]); });
+  h += '</table><h2>PAR COMPÉTITION</h2><table><tr><th>Compétition</th><th class="r">Matchs</th><th class="r">Taux</th></tr>';
+  c.by_comp.forEach(p => { h += row([p.competition + (p.reliable ? '' : ' (peu fiable)'), p.n, f(p.hit_pct)]); });
+  h += '</table>';
+  if (c.lab && c.lab.n) {
+    const L = c.lab, g3 = v => v == null ? '—' : String(v).replace('.', ',');
+    const lrow = (name, x) => row([name, g3(x.brier), g3(x.logloss), f(x.acc)]);
+    h += '<h2>BANC D\'ESSAI DU MOTEUR</h2><div class="s">' + L.n + ' matchs notés avec cotes. Plus bas = mieux, sauf la réussite.</div>' +
+      '<table><tr><th></th><th class="r">Brier</th><th class="r">Log loss</th><th class="r">Réussite</th></tr>' +
+      lrow('Marché seul', L.market) + lrow('Notre moteur seul', L.model) +
+      L.blends.map(b => lrow('Mélange : ' + Math.round(b.weight_model * 100) + ' % moteur', b)).join('') +
+      lrow('Hasard (1/3 chacun)', L.random) + '</table>' +
+      (L.best_weight ? '<div class="s">Meilleur dosage sur ces matchs : ' + Math.round(L.best_weight.weight_model * 100) + ' % moteur et ' + Math.round((1 - L.best_weight.weight_model) * 100) + ' % marché (Brier ' + g3(L.best_weight.brier) + ').' + (L.indicative ? ' Indicatif seulement : moins de 100 matchs.' : '') + '</div>' : '');
+  }
+  h += '<h2>CONFIANCE ANNONCÉE</h2><table>' +
+    row(['Confiance annoncée (moyenne)', c.conf.said_confidence == null ? '—' : c.conf.said_confidence + ' %']) +
+    row(['Probabilité de notre choix (moyenne)', f(c.conf.pick_probability)]) +
+    row(['Réussite réelle', f(c.conf.actual)]) + '</table>' +
+    (c.conf.invalid ? '<div class="s">' + c.conf.invalid + ' ligne(s) à confiance invalide, exclue(s) de la moyenne annoncée.</div>' : '');
+  return h;
+}
+let _calibCache = null;
+app.get('/ledger-calib', rateLimit, async (req, res) => {
+  try {
+    if (!sql || !(await ensureLedger())) return res.json({ success: true, available: false });
+    if (!_calibCache || Date.now() - _calibCache.t > 60000) {
+      const rows = await sql(`SELECT competition, pick, confidence, status, home_goals, away_goals, correct, p_home, p_draw, p_away, odds_h, odds_d, odds_a, close_h, close_d, close_a FROM sc_ledger WHERE status='FT'`);
+      _calibCache = { t: Date.now(), c: ledgerCalib(rows) };
+    }
+    if (req.query.json) return res.json(Object.assign({ success: true, available: true }, _calibCache.c));
+    res.type('html').send(ledgerCalibHtml(_calibCache.c));
+  } catch (e) { res.status(500).json({ success: false, error: 'diagnostic indisponible' }); }
+});
+
 app.get('/ledger-us', rateLimit, async (req, res) => {
   try {
     const out = {};
@@ -2562,6 +2678,7 @@ app.post('/analyze-match', rateLimit, async (req, res) => {
     ['home_win','draw','away_win'].forEach(k => {
       fp[k] = Math.round(Math.min(0.95, Math.max(0, fp[k])) * 10000) / 10000;
     });
+    { const _cf = Number(geminiResult.confidence); if (_cf > 0 && _cf <= 1) geminiResult.confidence = Math.round(_cf * 100); } // l'IA a parfois repondu en fraction (0,61)
     if (apiData.isMinorLeague) geminiResult.confidence = Math.min(65, geminiResult.confidence);
 
     // ── Kelly & Value Edge ──
